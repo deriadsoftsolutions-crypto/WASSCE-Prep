@@ -1005,3 +1005,4 @@ details > summary { min-height: var(--tap); padding: 10px 0; box-sizing: border-
 .note-time { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 0.82rem; color: var(--muted); }
 .note-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--urgent); display: inline-block; }
 .note-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.push-card { margin-bottom: 12px; }

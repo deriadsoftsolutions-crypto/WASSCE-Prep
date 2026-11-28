@@ -98,9 +98,42 @@ export async function notificationsPage(el: HTMLElement) {
       : `<a class="due-row note-row ${unread ? 'unread' : ''} ${n.urgent ? 'urgent' : ''}" href="${esc(n.href)}">${inner}</a>`;
   };
   el.innerHTML = `<div class="page-head"><h1>Notifications</h1><span class="muted small">Notices from your teacher, new work, deadlines and marks</span></div>
+    <div data-pushcard></div>
     ${notes.length ? groups.filter(([, list]) => list.length).map(([name, list]) => `<h2 class="note-group">${name}</h2><div class="due-list">${list.map(row).join('')}</div>`).join('')
       : '<div class="card"><p style="margin:0">No notifications yet. New work from your teacher, deadlines and marks will show up here.</p></div>'}`;
+  void mountPushCard(el.querySelector('[data-pushcard]') as HTMLElement);
   // Opening the page marks everything read (the dots stay until the next visit).
   saveSeen(l.id, markRead(seen, notes));
   window.dispatchEvent(new CustomEvent('notes-read'));
+}
+
+/** "Phone alerts" card: turn alerts on or off for this phone (only shown when the site is set up for them). */
+async function mountPushCard(box: HTMLElement) {
+  const push = await import('../firebase/push');
+  if (!(await push.pushAvailable())) return;
+  const draw = async (msg = '') => {
+    const support = push.pushSupport();
+    const on = support === 'ok' && (await push.pushIsOn());
+    const text = support === 'ios-home-screen'
+      ? 'On an iPhone, alerts work from the Home Screen icon: tap Share, then <b>Add to Home Screen</b>, open the site from that icon, and come back here.'
+      : support === 'unsupported' ? 'This browser cannot show alerts. Try Chrome on Android, or a computer.'
+      : support === 'denied' ? 'Alerts are blocked for this site. Allow notifications in your browser settings, then come back here.'
+      : on ? 'Alerts are <b>on</b> for this phone: notices, new work, marks and results arrive even when the site is closed.'
+      : 'Get an alert on this phone when your teacher sends a notice, sets new work or marks your work, even when the site is closed.';
+    box.innerHTML = `<div class="card push-card">
+      <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="note-ico notice">${icon('bell', 20)}</span>
+        <div style="flex:1;min-width:0"><b>Phone alerts</b><p style="margin:4px 0 8px">${text}</p>
+          ${support === 'ok' ? (on ? '<button class="btn btn-sm" type="button" data-push="off">Turn off on this phone</button>' : '<button class="btn btn-primary" type="button" data-push="on">Turn on phone alerts</button>') : ''}
+          ${msg ? `<p class="small" style="margin:8px 0 0">${msg}</p>` : ''}</div></div></div>`;
+  };
+  await draw();
+  box.addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-push]');
+    if (!b) return;
+    b.disabled = true;
+    try {
+      if (b.dataset.push === 'on') { await push.enablePush(); await draw('<span class="mark-ok">Done. You will get alerts on this phone.</span>'); }
+      else { await push.disablePush(); await draw('Alerts turned off for this phone.'); }
+    } catch (ex) { await draw(`<span class="mark-bad">${esc((ex as Error).message)}</span>`); }
+  });
 }

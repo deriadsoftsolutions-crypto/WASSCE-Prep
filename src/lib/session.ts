@@ -166,6 +166,8 @@ export async function signOutOrSwitch() {
   }
   const l = current;
   if (!(await confirmDialog(`Sign out${l ? ` ${l.name}` : ''}? Your progress is saved to your account.`, 'Sign out'))) return;
+  // Shared tablets: the next person must not get this learner's phone alerts.
+  await import('../firebase/push').then((p) => p.disablePush()).catch(() => undefined);
   await storage.setLearner(null);
   setCurrent(null);
   if (location.pathname !== '/teacher') void askLearner();

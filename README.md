@@ -181,7 +181,20 @@ A **bell** in the top bar shows how many notifications are new; it opens **Notif
 - **The teacher** sees what needs attention: hand-ins to mark, test answers to release, profile photos to approve, learners to place in a class (each links to that Teacher section).
 - **Teacher page > Notices**: send a short notice (title, message, optional link to a page or file) to all classes, a STEM year or chosen classes. It reaches learners within seconds (it travels in the catalog: `notices/{id}`, newest 40 in `catalog/public`). Delete removes it for learners. Learners see notices from the last 30 days.
 
-The bell works while the site is open. Phone notifications when the site is closed (web push) would need a small server and are not set up.
+### Phone alerts (when the site is closed)
+
+Learners can turn on **Phone alerts** at the top of Notifications. Then their phone shows an alert, even with the site closed, when the teacher sends a notice for their class, publishes a lesson, test or assignment for them, marks their assignment or releases a test result. Tapping the alert opens the right page.
+
+- **Cost: nothing.** The phones' push services (Google, Apple, Mozilla) are free; sending runs in the site's Cloudflare Functions (`functions/api/push/`); which phones get alerts is kept in a free Cloudflare **D1** database, so it costs **no Firebase reads**. The site makes its own push keys the first time (they never leave Cloudflare). Alerts go out in batches of 40 phones (the free plan allows 50 outside requests per run).
+- **Works on:** Android (Chrome, Edge) and computers. **iPhone:** iOS 16.4 or later, and only after *Add to Home Screen* (the card explains this). Shared tablets: signing out turns alerts off on that tablet.
+- **Not yet:** timed reminders ("due tomorrow") need a separate scheduled Worker (step 2).
+
+**One-time setup (5 minutes):**
+1. Cloudflare dashboard > **Storage & Databases** > **D1** > **Create database**. Name it `wassce-push`; keep the defaults.
+2. Copy its **Database ID**.
+3. In `wrangler.toml`, remove the `#` in front of the four `[[d1_databases]]` lines at the bottom and paste the ID. Commit; the next deploy turns alerts on.
+
+Until then, phone alerts stay off and the Notices page says so; everything else works. Local testing: `wrangler pages dev dist --d1 PUSH_DB` with `PUSH_ALLOW_LOCAL=1` in `.dev.vars`, then `node tests/e2e/push.cjs` (it stands in for the push service and decrypts each alert like a phone).
 
 ## Unit lesson player
 

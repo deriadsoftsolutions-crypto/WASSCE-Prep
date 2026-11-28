@@ -21,6 +21,7 @@ export async function mountTeacherNotices(host: HTMLElement) {
     host.innerHTML = `
       <div class="page-head"><h2 style="margin:0">Notices</h2><span class="muted">${notices.length} sent</span></div>
       <p class="muted" style="margin-top:-6px">A notice appears under the bell for the learners you choose, within seconds. Use it for reminders, changes to the timetable, or things to bring to class.</p>
+      <div data-pushinfo></div>
       <form class="card stack" data-notice novalidate>
         <h3 style="margin:0">New notice</h3>
         <label class="field"><span>Title</span><input name="title" maxlength="90" required placeholder="e.g. Bring your robot kits on Thursday" /></label>
@@ -37,6 +38,13 @@ export async function mountTeacherNotices(host: HTMLElement) {
           <button class="btn btn-sm btn-danger" type="button" data-del>Delete</button></div>`).join('')}</div>
         <p class="muted small">Learners see notices from the last 30 days.</p>` : ''}`;
     wireAudiencePicker(host, classes);
+    void import('../firebase/push').then(async (p) => {
+      const box = host.querySelector('[data-pushinfo]') as HTMLElement | null;
+      if (!box) return;
+      box.innerHTML = (await p.pushAvailable())
+        ? `<p class="small" style="margin:-4px 0 12px">${icon('bell', 16)} Learners who turned on <b>phone alerts</b> also get it on their phone, even when the site is closed.</p>`
+        : `<p class="small muted" style="margin:-4px 0 12px">${icon('bell', 16)} Phone alerts are not set up yet: learners see notices under the bell while the site is open. To send them to phones too, set up the free D1 database (see the README, "Phone alerts").</p>`;
+    });
   };
   render();
 

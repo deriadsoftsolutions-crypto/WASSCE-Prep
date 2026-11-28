@@ -136,3 +136,30 @@ self.addEventListener('fetch', (event) => {
     }),
   );
 });
+
+/* ---------- Phone alerts (Web Push) ---------- */
+// The site's server sends an encrypted alert; the phone's browser decrypts it and wakes this worker,
+// even when the site is closed. Show it; tapping it opens the page it points to.
+self.addEventListener('push', (event) => {
+  let m = { title: 'Robotics Practice', body: '', url: '/notifications' };
+  try { if (event.data) m = { ...m, ...event.data.json() }; } catch { /* plain text alert */ if (event.data) m.body = event.data.text(); }
+  event.waitUntil(self.registration.showNotification(m.title, {
+    body: m.body,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: m.tag || undefined,
+    data: { url: m.url || '/notifications' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || '/notifications', self.location.origin).href;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      if (new URL(w.url).origin === self.location.origin) { await w.focus(); return w.navigate(url).catch(() => undefined); }
+    }
+    return self.clients.openWindow(url);
+  })());
+});

@@ -24,6 +24,8 @@ export async function saveNotice(n: Omit<Notice, 'id' | 'createdAt' | 'by'> & { 
   };
   await setDoc(ref, data);
   await catalogPut('notices', ref.id, { ...data, id: ref.id });
+  // A new notice also goes to phones with alerts on (not when an old one is edited).
+  if (!n.id) void import('./push').then((p) => p.sendAlert({ audience: data.classIds }, { title: data.title, body: data.body, url: data.link?.startsWith('/') ? data.link : '/notifications', tag: `notice-${ref.id}` }));
   return ref.id;
 }
 

@@ -80,8 +80,27 @@ async function putNow(kind: CatalogKind, id: string, item: Record<string, unknow
     const s = await getDoc(ref);
     const cat = s.exists() && (s.data() as Catalog).v === CATALOG_VERSION ? (s.data() as Catalog) : null;
     if (!cat) { await rebuildCatalog(); return; }
-    await setDoc(ref, withEntry(cat, kind, id, item));
+    const wasThere = ((cat[kind] ?? []) as unknown as { id: string }[]).some((x) => x.id === id);
+    const next = withEntry(cat, kind, id, item);
+    await setDoc(ref, next);
+    const now = ((next[kind] ?? []) as unknown as Record<string, unknown>[]).find((x) => x.id === id);
+    // Learners can see it for the first time (just published): phone alerts for that class.
+    if (!wasThere && now && (kind === 'lessons' || kind === 'tests' || kind === 'assignments')) void alertNew(kind, now);
   } catch (e) { console.warn('Catalog not updated; it is rebuilt next time the Teacher page opens', e); }
+}
+
+async function alertNew(kind: 'lessons' | 'tests' | 'assignments', x: Record<string, unknown>) {
+  const { sendAlert } = await import('./push');
+  const ids = (x.classIds as string[] | undefined) ?? (x.classKey ? [String(x.classKey)] : []);
+  // Lessons for one year (and every class) go to that year only.
+  const audience = !ids.length && kind === 'lessons' && Number(x.year) ? [`year:${Number(x.year)}`] : ids;
+  const id = String(x.id);
+  const msg = kind === 'lessons'
+    ? { title: `New lesson: ${x.title}`, body: String(x.summary ?? ''), url: `/lessons/${id}` }
+    : kind === 'tests'
+      ? { title: `New test: ${x.title}`, body: `${x.questionCount} questions, ${x.totalMarks} marks${Number(x.timeLimitMin) ? `, ${x.timeLimitMin} minutes` : ''}`, url: `/tests/${id}` }
+      : { title: `New assignment: ${x.title}`, body: `${x.maxMarks} marks${x.dueAt ? `, due ${new Date(Number(x.dueAt)).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}`, url: `/assignments/${id}` };
+  await sendAlert({ audience }, { ...msg, tag: `new-${kind}-${id}` });
 }
 
 let timer: ReturnType<typeof setTimeout> | null = null;

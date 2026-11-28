@@ -246,6 +246,10 @@ export async function mountTeacherAssignments(host: HTMLElement) {
         try {
           await saveFeedback(fb);
           feedback = [...feedback.filter((x) => !(x.assignmentId === a.id && x.learnerId === s.learnerId)), fb];
+          // Phone alert for this learner (if they turned alerts on).
+          void import('../firebase/push').then((p) => p.sendAlert({ uids: [s.learnerId] }, {
+            title: `Marked: ${a.title}`, body: `${mark} / ${a.maxMarks}${fb.comment ? `. ${fb.comment.slice(0, 120)}` : ''}`, url: `/assignments/${a.id}`, tag: `mark-${a.id}`,
+          }));
           out.innerHTML = '<span class="mark-ok">Saved ✓ The learner can now see it.</span>';
         } catch {
           out.innerHTML = '<span class="mark-bad">Could not save. Check your connection.</span>';

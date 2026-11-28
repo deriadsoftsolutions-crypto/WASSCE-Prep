@@ -10,3 +10,11 @@ bucket_name = "wassce-submissions"
 
 [vars]
 FIREBASE_PROJECT_ID = "roboticsclass-b0eaf"
+
+# Phone alerts (Web Push). Create a D1 database called "wassce-push" in Cloudflare > Storage & Databases > D1,
+# then remove the # from the four lines below and paste its Database ID. Tables and keys are made on first use.
+# Until then, phone alerts are simply off (the bell inside the site still works).
+# [[d1_databases]]
+# binding = "PUSH_DB"
+# database_name = "wassce-push"
+# database_id = "PASTE-THE-DATABASE-ID-HERE"

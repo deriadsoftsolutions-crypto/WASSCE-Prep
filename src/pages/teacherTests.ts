@@ -408,6 +408,7 @@ export async function mountTeacherTests(host: HTMLElement) {
       const res: Result = { assessmentId: a.id, learnerId, scores, total: sum(scores), max: a.totalMarks, comment, releasedAt: Date.now() };
       await releaseResult(res);
       data.results = [...data.results.filter((x) => !(x.assessmentId === a.id && x.learnerId === learnerId)), res];
+      void import('../firebase/push').then((p) => p.sendAlert({ uids: [learnerId] }, { title: `Result: ${a.title}`, body: `${res.total} / ${res.max}`, url: `/tests/${a.id}`, tag: `result-${a.id}` }));
     };
 
     draw();
