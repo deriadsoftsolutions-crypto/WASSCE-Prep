@@ -26,6 +26,8 @@ export interface Assignment {
   /** Curriculum unit (units/{id}) and the lesson it follows, for the unit's lesson player; '' = none. */
   unitId?: string;
   lessonId?: string;
+  /** Catalog copies only: when learners could first see it. */
+  addedAt?: number;
   /** Class name as the teacher typed it, for display. */
   className: string;
   /** Due date as milliseconds, or null for no due date. */

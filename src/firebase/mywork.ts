@@ -58,10 +58,12 @@ function plain(part: string, d: DocumentData): unknown {
   return d;
 }
 
-export async function myWork(opts: { fresh?: boolean } = {}): Promise<MyWork> {
+export async function myWork(opts: { fresh?: boolean; deviceOnly?: boolean } = {}): Promise<MyWork> {
   const uid = auth.currentUser?.uid;
   if (!uid) return empty();
   const kept = load(uid);
+  // deviceOnly (the bell): never ask the server; pages bring the copy up to date.
+  if (opts.deviceOnly && kept) return kept.work;
   if (kept && !opts.fresh && Date.now() - kept.at < FRESH_MS) { memo = kept; return kept.work; }
   if (inflight) return inflight;
   inflight = (async () => {

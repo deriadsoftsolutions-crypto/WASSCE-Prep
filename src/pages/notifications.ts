@@ -1,0 +1,106 @@
+/**
+ * Notifications (/notifications), opened from the bell in the top bar.
+ * Learners: notices, new work, deadlines, marks and results (lib/notes.ts; no extra database reads).
+ * Teacher: what needs attention (work to mark, photos, learners to place, work from other classes).
+ */
+import { esc } from '../lib/dom';
+import { icon } from '../lib/icons';
+import { learner } from '../lib/session';
+import { usingFirebase } from '../storage';
+import { richText } from './assignments';
+import { buildNotes, freshSeen, isUnread, markRead, timeAgo, type Note, type Seen } from '../lib/notes';
+
+const seenKey = (uid: string) => `wassce.notes.seen.v1.${uid}`;
+export function loadSeen(uid: string): Seen {
+  try { const s = JSON.parse(localStorage.getItem(seenKey(uid)) ?? 'null') as Seen | null; if (s?.since) return s; } catch { /* ignore */ }
+  const fresh = freshSeen();
+  try { localStorage.setItem(seenKey(uid), JSON.stringify(fresh)); } catch { /* ignore */ }
+  return fresh;
+}
+function saveSeen(uid: string, s: Seen) { try { localStorage.setItem(seenKey(uid), JSON.stringify(s)); } catch { /* ignore */ } }
+
+/** The learner's notifications, from the catalog and their own work kept on the device. */
+export async function learnerNotes(deviceOnly = false): Promise<Note[]> {
+  const l = learner();
+  if (!usingFirebase || !l) return [];
+  const [{ getCatalog }, { myWork }] = await Promise.all([import('../firebase/catalog'), import('../firebase/mywork')]);
+  const [cat, work] = await Promise.all([getCatalog().catch(() => null), myWork({ deviceOnly }).catch(() => null)]);
+  if (!work) return [];
+  return buildNotes(cat, work, l);
+}
+
+/** For the bell: how many notifications this learner has not seen. */
+export async function unreadCount(): Promise<number> {
+  const l = learner();
+  if (!l) return 0;
+  const seen = loadSeen(l.id);
+  return (await learnerNotes(true)).filter((n) => isUnread(n, seen)).length;
+}
+
+interface TeacherItem { title: string; body: string; href: string; count: number; icon: string }
+/** The teacher's "needs attention" list (counts). */
+export async function teacherItems(): Promise<TeacherItem[]> {
+  const [asg, tst, cls, ph] = await Promise.all([import('../firebase/assignments'), import('../firebase/assessments'), import('../firebase/classes'), import('../firebase/profilePhoto')]);
+  const [{ subs, feedback }, tdata, classes, learners, photos] = await Promise.all([
+    asg.allSubmissions(), tst.allAttempts(), cls.listClasses().catch(() => []), asg.listLearners(), ph.allPhotos().catch(() => []),
+  ]);
+  const toMark = subs.filter((s) => !feedback.some((f) => f.assignmentId === s.assignmentId && f.learnerId === s.learnerId)).length;
+  const tests = await tst.listAssessments();
+  const shortTests = new Set(tests.filter((t) => t.showResults === 'teacher').map((t) => t.id));
+  const toRelease = tdata.attempts.filter((a) => shortTests.has(a.assessmentId) && !tdata.results.some((r) => r.assessmentId === a.assessmentId && r.learnerId === a.learnerId)).length;
+  const waiting = photos.filter((p) => p.pending).length;
+  const toPlace = classes.length ? cls.unmatched(learners, classes).length : 0;
+  const items: TeacherItem[] = [
+    { title: 'Hand-ins waiting for a mark', body: 'Open Assignments, then Mark.', href: '/teacher#assignments', count: toMark, icon: 'clip' },
+    { title: 'Test answers to check and release', body: 'Tests where you release results yourself.', href: '/teacher#tests', count: toRelease, icon: 'test' },
+    { title: 'Profile photos to approve', body: 'Open Photos.', href: '/teacher#photos', count: waiting, icon: 'camera' },
+    { title: 'Learners to place in a class', body: 'They typed their class before classes were fixed.', href: '/teacher#classes', count: toPlace, icon: 'teacher' },
+  ];
+  return items.filter((x) => x.count > 0);
+}
+
+const KIND_ICON: Record<Note['kind'], string> = { notice: 'megaphone', new: 'book', due: 'clock', marked: 'check', result: 'test' };
+
+export async function notificationsPage(el: HTMLElement) {
+  const l = learner();
+  if (!usingFirebase || !l) { el.innerHTML = '<h1>Notifications</h1><p class="muted">Sign in to see your notifications.</p>'; return; }
+  el.innerHTML = '<h1>Notifications</h1><p class="muted">Loading...</p>';
+  const { isTeacher } = await import('../firebase/account');
+  if (await isTeacher().catch(() => false)) {
+    const items = await teacherItems().catch(() => null);
+    el.innerHTML = `<div class="page-head"><h1>Notifications</h1><a class="btn btn-sm" href="/teacher#notices">${icon('megaphone', 18)} Send a notice</a></div>
+      ${items === null ? '<p class="mark-bad">Could not load. Check your internet connection.</p>'
+        : items.length ? `<div class="due-list">${items.map((x) => `<a class="due-row note-row unread" href="${x.href}">${icon(x.icon, 24)}
+            <span class="due-main"><b>${esc(x.title)}</b><br><span class="due-sub">${esc(x.body)}</span></span><span class="pill urgent">${x.count}</span></a>`).join('')}</div>`
+        : '<div class="card"><p style="margin:0">Nothing needs your attention right now.</p></div>'}`;
+    window.dispatchEvent(new CustomEvent('notes-read'));
+    return;
+  }
+  const notes = await learnerNotes();
+  const seen = loadSeen(l.id);
+  const now = Date.now();
+  const startOfToday = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
+  const urgent = notes.filter((n) => n.urgent);
+  const rest = notes.filter((n) => !n.urgent);
+  const groups: [string, Note[]][] = [
+    ['Needs your attention', urgent],
+    ['Today', rest.filter((n) => n.at >= startOfToday)],
+    ['This week', rest.filter((n) => n.at < startOfToday && now - n.at < 7 * 86_400_000)],
+    ['Earlier', rest.filter((n) => now - n.at >= 7 * 86_400_000)],
+  ];
+  const row = (n: Note) => {
+    const unread = isUnread(n, seen);
+    const inner = `<span class="note-ico ${n.kind}">${icon(KIND_ICON[n.kind], 20)}</span>
+      <span class="due-main"><b>${esc(n.title)}</b>${n.kind === 'notice' ? `<span class="note-body">${richText(n.body)}</span>` : `<br><span class="due-sub">${esc(n.body)}</span>`}
+        <span class="note-time">${unread ? '<span class="note-dot" aria-label="New"></span>' : ''}${esc(timeAgo(n.at, now))}</span></span>`;
+    return n.href === '/notifications'
+      ? `<div class="due-row note-row ${unread ? 'unread' : ''} ${n.urgent ? 'urgent' : ''}">${inner}</div>`
+      : `<a class="due-row note-row ${unread ? 'unread' : ''} ${n.urgent ? 'urgent' : ''}" href="${esc(n.href)}">${inner}</a>`;
+  };
+  el.innerHTML = `<div class="page-head"><h1>Notifications</h1><span class="muted small">Notices from your teacher, new work, deadlines and marks</span></div>
+    ${notes.length ? groups.filter(([, list]) => list.length).map(([name, list]) => `<h2 class="note-group">${name}</h2><div class="due-list">${list.map(row).join('')}</div>`).join('')
+      : '<div class="card"><p style="margin:0">No notifications yet. New work from your teacher, deadlines and marks will show up here.</p></div>'}`;
+  // Opening the page marks everything read (the dots stay until the next visit).
+  saveSeen(l.id, markRead(seen, notes));
+  window.dispatchEvent(new CustomEvent('notes-read'));
+}

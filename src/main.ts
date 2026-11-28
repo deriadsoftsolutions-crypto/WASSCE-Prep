@@ -98,6 +98,7 @@ async function boot() {
   route('/assignments/:id', assignmentPage, 'assignments');
   route('/tests/:id', testPage, 'assignments');
   route('/lessons/:id', lessonPage, 'assignments');
+  route('/notifications', async (el) => (await import('./pages/notifications')).notificationsPage(el));
   route('/study/:id', async (el, p) => (await import('./pages/study')).studyPage(el, p), 'learn');
   route('/view', async (el) => (await import('./pages/viewer')).viewerPage(el), 'learn');
   route('/python', async (el) => (await import('./pages/python')).pythonPage(el), 'learn');
@@ -112,12 +113,16 @@ async function boot() {
   document.getElementById('learner-chip')!.addEventListener('click', () => { if (usingFirebase) navigate('/profile'); else void signOutOrSwitch(); });
   window.addEventListener('learner-changed', () => {
     updateChip();
+    void updateBell(true);
     void render();
     if (usingFirebase && learner()) void syncSettings();
     void updateBadge();
     void maybeAskYear();
   });
-  window.addEventListener('classwork-changed', () => void updateBadge());
+  // New or changed work: learners' bells update at once (it costs them nothing); the teacher's on its own timer.
+  window.addEventListener('classwork-changed', () => { void updateBadge(); void updateBell('learners'); });
+  window.addEventListener('notes-read', () => void updateBell(true));
+  window.addEventListener('route-changed', () => void updateBell());
   // Anyone who leaves the teacher page without signing in is asked to sign in.
   window.addEventListener('route-changed', (e) => {
     if (!learner() && (e as CustomEvent<string>).detail !== '/teacher' && document.readyState !== 'loading') void askLearner();
@@ -126,7 +131,38 @@ async function boot() {
   if (!learner() && location.pathname !== '/teacher') await askLearner();
   else if (usingFirebase && learner()) void syncSettings();
   void updateBadge();
+  void updateBell();
   void maybeAskYear();
+}
+
+/**
+ * The bell: unread notifications. Learners' come from data already on the device (no extra reads);
+ * the teacher's "needs attention" count is worked out at most every two minutes.
+ */
+let bellAt = 0;
+async function updateBell(force: boolean | 'learners' = false) {
+  const bell = document.getElementById('bell') as HTMLAnchorElement | null;
+  if (!bell) return;
+  if (!bell.querySelector('svg')) bell.insertAdjacentHTML('afterbegin', icon('bell', 22));
+  const l = learner();
+  bell.hidden = !usingFirebase || !l;
+  if (bell.hidden) return;
+  const teacher = await isTeacher().catch(() => false);
+  const now = force === true || (force === 'learners' && !teacher);
+  if (!now && Date.now() - bellAt < (teacher ? 120_000 : 15_000)) return;
+  bellAt = Date.now();
+  const badge = bell.querySelector('.bell-badge') as HTMLElement;
+  try {
+    const nt = await import('./pages/notifications');
+    let n: number;
+    if (teacher) {
+      if (location.pathname === '/notifications') n = 0;
+      else n = (await nt.teacherItems().catch(() => [])).reduce((s, x) => s + x.count, 0);
+    } else n = await nt.unreadCount();
+    badge.hidden = n === 0;
+    badge.textContent = n > 9 ? '9+' : String(n);
+    bell.setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications');
+  } catch { /* the bell is optional */ }
 }
 
 /** Accounts made before years existed are asked their STEM year once. */

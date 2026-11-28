@@ -173,6 +173,16 @@ Cloudflare's free plan is not the limit (the whole site is about 150 files, 26 M
 
 Measured with the emulator (`tests/e2e/reads.cjs`, a learner with 60 practice results, 8 lessons, 9 tests and 9 assignments published): **before, about 270 reads every time the learner opened the site and looked around; after, about 5** (the first visit on a new device downloads that learner's history once). In emulator builds the running count is in `window.__fsReads`, and every read goes through `src/firebase/reads.ts`. When adding a learner page, read from the catalog and `myWork()`, not from the collections.
 
+## Notifications and notices
+
+A **bell** in the top bar shows how many notifications are new; it opens **Notifications** (`/notifications`).
+
+- **Learners** see: notices from the teacher for their class, new lessons, tests and assignments for their class, assignments due and tests closing within two days (or overdue in the last week), marks and test results. Deadlines come first, under *Needs your attention*. Everything is worked out on the device from the catalog and the learner's own work (`src/lib/notes.ts`), so the bell costs **no extra reads**; which ones are read is remembered on the device.
+- **The teacher** sees what needs attention: hand-ins to mark, test answers to release, profile photos to approve, learners to place in a class (each links to that Teacher section).
+- **Teacher page > Notices**: send a short notice (title, message, optional link to a page or file) to all classes, a STEM year or chosen classes. It reaches learners within seconds (it travels in the catalog: `notices/{id}`, newest 40 in `catalog/public`). Delete removes it for learners. Learners see notices from the last 30 days.
+
+The bell works while the site is open. Phone notifications when the site is closed (web push) would need a small server and are not set up.
+
 ## Unit lesson player
 
 From a unit page, **Start the lesson player** (`/study/:unitId`) opens the unit's running order on the left: each lesson, followed by the quick test and practical set with it (Teacher Manual key assessments after those), then any unit assessments, with ticks and progress rings. The right shows the current step: a lesson's slides (the slide pictures, so no video data), its text and quick checks, or a test or assignment to open. **Previous** and **Next** walk the order; the place is remembered. On phones the running order folds into a bar at the top.

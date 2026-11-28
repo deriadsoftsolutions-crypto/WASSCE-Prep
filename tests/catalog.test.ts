@@ -44,3 +44,16 @@ test('a teacher save updates one item; unpublishing or deleting removes it', () 
   const les = withEntry(base, 'lessons', 'a', { ...lesson('a', true), title: 'New title' });
   assert.deepEqual(les.lessons.map((l) => [l.title, l.blocks.length, l.blockCount]), [['New title', 0, 2]], 'lesson bodies never in the catalog');
 });
+
+test('addedAt: when learners could first see an item (drives "New" notifications)', () => {
+  const first = buildCatalog({ lessons: [], tests: [{ id: 't1', published: true, createdAt: 5 } as never], assignments: [], units: [], materials: [] }, 100);
+  assert.equal(first.tests[0].addedAt, 5, 'first catalog ever: the item date');
+  const again = buildCatalog({ lessons: [], tests: [{ id: 't1', published: true, createdAt: 5 } as never, { id: 't2', published: true, createdAt: 6 } as never], assignments: [], units: [], materials: [] }, 200, first);
+  assert.deepEqual(again.tests.map((t) => [t.id, t.addedAt]), [['t1', 5], ['t2', 200]], 'kept, and new ones date from the rebuild');
+  const edited = withEntry(again, 'tests', 't1', { published: true, title: 'v2' }, 300);
+  assert.equal(edited.tests.find((t) => t.id === 't1')!.addedAt, 5, 'editing does not make it new again');
+  const published = withEntry(again, 'tests', 't9', { published: true }, 400);
+  assert.equal(published.tests.find((t) => t.id === 't9')!.addedAt, 400);
+  const old = { ...first, tests: [{ id: 't1', published: true, createdAt: 5 }] } as never;
+  assert.equal(buildCatalog({ lessons: [], tests: [{ id: 't1', published: true, createdAt: 5 } as never], assignments: [], units: [], materials: [] }, 999, old).tests[0].addedAt, 5, 'old catalogs without addedAt: no flood of new');
+});

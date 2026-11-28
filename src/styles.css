@@ -988,3 +988,20 @@ details > summary { min-height: var(--tap); padding: 10px 0; box-sizing: border-
 .sp-start:hover { background: var(--surface-2); }
 .sp-start-icon { flex: 0 0 48px; height: 48px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--ink); color: var(--surface); }
 .sp-main { scroll-margin-top: 80px; }
+
+/* Bell and Notifications */
+.bell { position: relative; color: var(--text); text-decoration: none; }
+.bell[hidden] { display: none; }
+.bell-badge { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--urgent); color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; border: 2px solid var(--surface); }
+.bell-badge[hidden] { display: none; }
+.note-group { font-size: 1rem; margin: 18px 0 8px; color: var(--muted); }
+.note-row { align-items: start; }
+.note-row.unread { background: var(--primary-soft); }
+.note-row.urgent .note-ico { background: var(--accent-soft); border-color: var(--accent); }
+.note-ico { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--ink); background: var(--surface); }
+.note-ico.notice { background: var(--ink); color: var(--surface); }
+.note-ico.marked, .note-ico.result { border-color: var(--ok); color: var(--ok); }
+.note-body { display: block; margin-top: 4px; color: var(--text); }
+.note-time { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 0.82rem; color: var(--muted); }
+.note-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--urgent); display: inline-block; }
+.note-row { grid-template-columns: auto minmax(0, 1fr) auto; }

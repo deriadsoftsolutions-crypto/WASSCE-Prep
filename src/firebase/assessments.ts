@@ -60,6 +60,8 @@ export interface Assessment {
   /** Curriculum unit (units/{id}) and the lesson it follows, for the unit's lesson player; '' = none. */
   unitId?: string;
   lessonId?: string;
+  /** Catalog copies only: when learners could first see it. */
+  addedAt?: number;
   opensAt: number | null;
   closesAt: number | null;
   /** 0 = no time limit */

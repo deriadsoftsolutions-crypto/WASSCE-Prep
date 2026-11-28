@@ -5,6 +5,9 @@
  */
 const P: Record<string, string> = {
   // Navigation
+  camera: 'M3 7.5h4l2-2.5h6l2 2.5h4V19H3zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z',
+  bell: 'M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15zM10 21a2.2 2.2 0 004 0',
+  megaphone: 'M3 10v4h3l8 4.5v-13L6 10zM17 9.5a3 3 0 010 5M19.5 7a6.5 6.5 0 010 10',
   home: 'M3 11l9-8 9 8M6 9.5V21h12V9.5',
   paper1: 'M6 2.5h12v19H6zM9.5 8h5M9.5 12h5M9.5 16h3',
   paper2: 'M4 20l3-1 11-11-2-2L5 17zM14 6l2 2',

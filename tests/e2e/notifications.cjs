@@ -1,0 +1,81 @@
+// End-to-end check (needs wrangler on :8788 on an emulator build, and the Firebase emulators).
+const { chromium } = require('playwright');
+const BASE = 'http://127.0.0.1:8788';
+const FS = 'http://127.0.0.1:8080/v1/projects/roboticsclass-b0eaf/databases/(default)/documents';
+const owner = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
+let fails = 0;
+const check = (l, ok, x = '') => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', l, x); };
+(async () => {
+  await fetch('http://127.0.0.1:8080/emulator/v1/projects/roboticsclass-b0eaf/databases/(default)/documents', { method: 'DELETE' });
+  await fetch('http://127.0.0.1:9099/emulator/v1/projects/roboticsclass-b0eaf/accounts', { method: 'DELETE' });
+  for (const [id, name] of [['2scia', '2 Sci A'], ['2scib', '2 Sci B']]) await fetch(`${FS}/classes?documentId=${id}`, { method: 'POST', headers: owner, body: JSON.stringify({ fields: { name: { stringValue: name }, year: { integerValue: 2 }, retired: { booleanValue: false }, createdAt: { integerValue: 1 } } }) });
+  const b = await chromium.launch(); const errs = [];
+  const mk = async (w, h) => { const c = await b.newContext({ viewport: { width: w, height: h } }); c.setDefaultTimeout(30000); const p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message)); return { c, p }; };
+  const T = await mk(1280, 900);
+  await T.p.goto(BASE + '/teacher'); await T.p.click('[data-mode=new]');
+  await T.p.fill('input[name=name]', 'Mr Addoh'); await T.p.fill('input[name=email]', 't@k.test'); await T.p.fill('input[name=password]', 'robotics2026');
+  await T.p.click('[data-submit]'); await T.p.waitForSelector('[data-uid]');
+  const tuid = await T.p.locator('[data-uid]').innerText();
+  await fetch(`${FS}/teachers?documentId=${tuid}`, { method: 'POST', headers: owner, body: '{"fields":{"name":{"stringValue":"x"}}}' });
+  await T.p.click('[data-act=recheck]'); await T.p.waitForSelector('[data-tab=notices]');
+  // Learner first (so she is online when the teacher sends things)
+  const A = await mk(390, 844);
+  await A.p.goto(BASE); await A.p.waitForSelector('.modal select[name=cls]'); await A.p.click('.modal [data-mode=new]');
+  await A.p.fill('.modal input[name=name]', 'Ama Boateng'); await A.p.selectOption('.modal select[name=cls]', '2scia');
+  await A.p.fill('.modal input[name=pin]', '135790'); await A.p.fill('.modal input[name=pin2]', '135790'); await A.p.click('.modal [data-submit]'); await A.p.waitForSelector('#learner-chip:not([hidden])');
+  check('bell shown to a signed-in learner', await A.p.locator('#bell').isVisible());
+  await A.p.goto(BASE + '/notifications'); await A.p.waitForSelector('h1');
+  await A.p.goto(BASE + '/assignments'); await A.p.waitForSelector('#cw-todo');
+  // Teacher: two notices, a test and an assignment due tomorrow
+  await T.p.click('[data-tab=notices]'); await T.p.waitForSelector('[data-notice]');
+  await T.p.fill('[data-notice] input[name=title]', 'Bring your robot kits on Thursday'); await T.p.fill('[data-notice] textarea[name=body]', 'We build the line follower. See /teaching/society-1/edubot-scenario.pdf');
+  await T.p.uncheck('[data-aud-all]').catch(() => {}); await T.p.check('[data-aud] input[value="2scia"]'); await T.p.click('[data-notice] button[type=submit]');
+  await T.p.waitForSelector('[data-nid]');
+  await T.p.fill('[data-notice] input[name=title]', 'Only for 2 Sci B'); await T.p.check('[data-aud] input[value="2scib"]'); await T.p.click('[data-notice] button[type=submit]');
+  await T.p.waitForFunction(() => document.querySelectorAll('[data-nid]').length === 2);
+  check('teacher sees both notices with who they are for', /For 2 Sci A/.test(await T.p.locator('[data-nid]', { hasText: 'robot kits' }).innerText()));
+  await T.p.screenshot({ path: require('os').tmpdir() + '/notices-teacher.png', fullPage: true });
+  await T.p.click('[data-tab=tests]'); await T.p.click('[data-ready]'); await T.p.click('[data-ryear="2"]'); await T.p.click('[data-addready="society-1-check"]'); await T.p.waitForSelector('input[name=published]');
+  await T.p.check('input[name=published]'); await T.p.click('[data-save]'); await T.p.waitForSelector('table.data');
+  await T.p.click('[data-tab=assignments]'); await T.p.click('[data-ready]'); await T.p.click('[data-ryear="2"]'); await T.p.click('[data-addready="society-1-edubot"]'); await T.p.waitForSelector('input[name=published]');
+  const due = new Date(Date.now() + 26 * 3600e3); const pad = (n) => String(n).padStart(2, '0');
+  await T.p.fill('input[name=due]', `${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}T${pad(due.getHours())}:00`);
+  await T.p.check('input[name=published]'); await T.p.click('button[type=submit]'); await T.p.waitForSelector('table.data');
+  // Learner: the bell counts up while she is on Classwork (no reload)
+  await A.p.waitForFunction(() => { const b = document.querySelector('#bell .bell-badge'); return b && !b.hidden && Number(b.textContent.replace('+', '')) >= 4; }, null, { timeout: 30000 }).catch(() => {});
+  check('bell counts new things without a reload', Number((await A.p.locator('#bell .bell-badge').innerText()).replace('+', '')) >= 4, await A.p.locator('#bell .bell-badge').innerText());
+  const r0 = await A.p.evaluate(() => globalThis.__fsReads.total);
+  await A.p.click('#bell'); await A.p.waitForSelector('.note-row');
+  const page = await A.p.locator('main').innerText();
+  check('her class notice is there, with its message', /Bring your robot kits on Thursday/.test(page) && /line follower/.test(page));
+  check('the other class notice is not', !/Only for 2 Sci B/.test(page));
+  check('new test and new assignment', /New test: Robots and society 1 check/.test(page) && /New assignment: Robots and society 1: EduBot/.test(page));
+  check('due soon reminder', /Due soon: Robots and society 1: EduBot/.test(page));
+  check('unread dots shown', (await A.p.locator('.note-dot').count()) >= 4);
+  check('link in a notice opens the viewer', (await A.p.locator('.note-body a').first().getAttribute('href') ?? '').startsWith('/view?src='));
+  await A.p.screenshot({ path: require('os').tmpdir() + '/notes-phone.png', fullPage: true });
+  await A.p.waitForTimeout(500);
+  check('opening the page clears the bell', await A.p.locator('#bell .bell-badge').isHidden());
+  const reads = (await A.p.evaluate(() => globalThis.__fsReads.total)) - r0;
+  check('notifications cost almost no reads', reads <= 6, `${reads} reads`);
+  // She hands in; the teacher's bell shows it; the teacher marks it; she sees the mark
+  await A.p.click('.note-row:has-text("Due soon")'); await A.p.waitForSelector('[data-text]');
+  await A.p.fill('[data-text]', 'My EduBot answers.'); await A.p.click('[data-submit]'); await A.p.waitForTimeout(2000);
+  await T.p.goto(BASE + '/notifications'); await T.p.waitForSelector('.note-row, .card');
+  check('teacher notifications: hand-in to mark', /Hand-ins waiting for a mark[\s\S]*1/.test(await T.p.locator('main').innerText()), (await T.p.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 200));
+  await T.p.click('.note-row:has-text("Hand-ins")'); await T.p.waitForSelector('[data-open]');
+  check('link opens the Assignments section', /Assignments/.test(await T.p.locator('.t-menu [aria-current="page"]').innerText()));
+  await T.p.locator('[data-open]').first().click(); await T.p.waitForSelector('[data-learner] [data-mark]');
+  await T.p.fill('[data-learner] [data-mark]', '17'); await T.p.fill('[data-learner] [data-comment]', 'Good use of examples.'); await T.p.click('[data-learner] [data-save]'); await T.p.waitForSelector('[data-saved] .mark-ok');
+  await A.p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('wassce.mywork')).forEach((k) => { const v = JSON.parse(localStorage.getItem(k)); v.at = 0; localStorage.setItem(k, JSON.stringify(v)); }));
+  await A.p.goto(BASE + '/notifications'); await A.p.waitForSelector('.note-row');
+  check('she sees her mark and comment', /Marked: Robots and society 1: EduBot scenario questions/.test(await A.p.locator('main').innerText()) && /17 \/ 20\. "Good use of examples\."/.test(await A.p.locator('main').innerText()));
+  check('no due reminder after handing in', !/Due soon: Robots and society 1: EduBot/.test(await A.p.locator('main').innerText()));
+  // Deleting a notice removes it for learners
+  await T.p.goto(BASE + '/teacher#notices'); await T.p.waitForSelector('[data-nid]');
+  await T.p.locator('[data-nid]', { hasText: 'robot kits' }).locator('[data-del]').click(); await T.p.click('.modal [data-a=yes]'); await T.p.waitForTimeout(2500);
+  await A.p.goto(BASE + '/notifications'); await A.p.waitForSelector('main h1'); await A.p.waitForTimeout(1500);
+  check('deleted notice gone for learners', !/Bring your robot kits/.test(await A.p.locator('main').innerText()));
+  check('no page errors', errs.length === 0, errs.join(' | '));
+  console.log(fails ? fails + ' FAILED' : 'ALL OK'); await b.close(); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error('TEST FAILED', e.message); process.exit(1); });

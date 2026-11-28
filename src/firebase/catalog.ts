@@ -95,11 +95,15 @@ if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { i
 
 /** Teacher: read every collection once and write the catalog. */
 export async function rebuildCatalog(): Promise<void> {
-  const [{ listLessons }, { listAssessments }, { listAssignments }, { listUnits, listMaterials }, { listClasses }] = await Promise.all([
-    import('./lessons'), import('./assessments'), import('./assignments'), import('./units'), import('./classes'),
+  const [{ listLessons }, { listAssessments }, { listAssignments }, { listUnits, listMaterials }, { listClasses }, { listNotices }] = await Promise.all([
+    import('./lessons'), import('./assessments'), import('./assignments'), import('./units'), import('./classes'), import('./notices'),
   ]);
-  const [lessons, tests, assignments, units, materials, classes] = await Promise.all([listLessons(), listAssessments(), listAssignments(), listUnits(), listMaterials(true), listClasses(true)]);
-  await setDoc(doc(db, 'catalog', 'public'), buildCatalog({ lessons, tests, assignments, units, materials, classes }));
+  const ref = doc(db, 'catalog', 'public');
+  const [lessons, tests, assignments, units, materials, classes, notices, prevSnap] = await Promise.all([
+    listLessons(), listAssessments(), listAssignments(), listUnits(), listMaterials(true), listClasses(true), listNotices().catch(() => []), getDoc(ref).catch(() => null),
+  ]);
+  const prev = prevSnap?.exists() && (prevSnap.data() as Catalog).v === CATALOG_VERSION ? (prevSnap.data() as Catalog) : null;
+  await setDoc(ref, buildCatalog({ lessons, tests, assignments, units, materials, classes, notices }, Date.now(), prev));
 }
 
 /** Teacher page opened: make sure the catalog exists and is current (once per browser session). */

@@ -35,6 +35,8 @@ export interface Lesson {
   classIds?: string[];
   /** Key of the ready-made lesson it came from (links its ready-made test and practical to it). */
   readyKey?: string;
+  /** Catalog copies only: when learners could first see it. */
+  addedAt?: number;
   summary: string;
   blocks: Block[];
   published: boolean;
