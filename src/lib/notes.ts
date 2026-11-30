@@ -13,7 +13,7 @@ import { isForMe, type Me } from './audience';
 import type { Catalog } from './catalogBuild';
 import type { MyWork } from '../firebase/mywork';
 
-export type NoteKind = 'notice' | 'new' | 'due' | 'marked' | 'result' | 'birthday';
+export type NoteKind = 'notice' | 'new' | 'due' | 'marked' | 'result' | 'birthday' | 'answer';
 export interface Note { id: string; kind: NoteKind; at: number; title: string; body: string; href: string; urgent?: boolean }
 
 const DAY = 86_400_000;
@@ -49,6 +49,11 @@ export function buildNotes(cat: Catalog | null, work: MyWork, me: Me, now = Date
   for (const [id, f] of Object.entries(work.feedback)) {
     if (!recent(f.markedAt)) continue;
     notes.push({ id: `marked:${id}:${f.markedAt}`, kind: 'marked', at: f.markedAt, title: `Marked: ${title(assignments, id) ?? title(cat?.assignments ?? [], id) ?? 'your assignment'}`, body: `${f.mark} / ${f.maxMarks}${f.comment ? `. "${f.comment.length > 90 ? `${f.comment.slice(0, 88)}...` : f.comment}"` : ''}`, href: `/assignments/${id}` });
+  }
+  for (const q of Object.values(work.questions ?? {})) {
+    if (q.status !== 'answered' || !recent(q.answeredAt)) continue;
+    const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 3)}...` : s);
+    notes.push({ id: `answer:${q.id}:${q.updatedAt}`, kind: 'answer', at: q.updatedAt, title: `Your teacher answered: ${short(q.text, 70)}`, body: short(q.answer ?? '', 140), href: '/questions' });
   }
   for (const [id, r] of Object.entries(work.results)) {
     if (!recent(r.releasedAt)) continue;

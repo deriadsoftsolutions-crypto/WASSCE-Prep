@@ -14,6 +14,7 @@ import { auth, db } from './app';
 import { getDocs } from './reads';
 import type { Feedback, Submission } from './assignments';
 import type { Attempt, Result } from './assessments';
+import type { LearnerQuestion } from './questions';
 
 export interface MyWork {
   submissions: Record<string, Submission>;
@@ -21,6 +22,8 @@ export interface MyWork {
   starts: Record<string, number>;
   attempts: Record<string, Attempt>;
   results: Record<string, Result>;
+  /** The learner's questions to the teacher (Ask the teacher), with any answer. */
+  questions: Record<string, LearnerQuestion>;
 }
 
 /** Each kind of record, and the field that changes whenever the record is written. */
@@ -30,6 +33,7 @@ const PARTS = [
   { part: 'starts', path: 'assessmentStarts', field: 'startedAt', serverTime: true },
   { part: 'attempts', path: 'assessmentAttempts', field: 'submittedAt', serverTime: true },
   { part: 'results', path: 'assessmentResults', field: 'releasedAt', serverTime: false },
+  { part: 'questions', path: 'questions', field: 'updatedAt', serverTime: false },
 ] as const;
 
 const FULL_EVERY_MS = 6 * 3600_000; // full re-read (catches deletions such as a retake)
@@ -38,7 +42,7 @@ const ms = (v: unknown): number => (v instanceof Timestamp ? v.toMillis() : type
 
 interface Kept { uid: string; fullAt: number; at: number; marks: Record<string, number>; work: MyWork }
 const key = (uid: string) => `wassce.mywork.v1.${uid}`;
-const empty = (): MyWork => ({ submissions: {}, feedback: {}, starts: {}, attempts: {}, results: {} });
+const empty = (): MyWork => ({ submissions: {}, feedback: {}, starts: {}, attempts: {}, results: {}, questions: {} });
 let memo: Kept | null = null;
 let inflight: Promise<MyWork> | null = null;
 
@@ -76,7 +80,7 @@ export async function myWork(opts: { fresh?: boolean; deviceOnly?: boolean } = {
         // ">=" the newest time already kept: the newest record comes back once more (one read), nothing is missed.
         const q = full || !mark ? col : query(col, where(p.field, '>=', p.serverTime ? Timestamp.fromMillis(mark) : mark));
         const snap = await getDocs(q);
-        const bag = base.work[p.part] as Record<string, unknown>;
+        const bag = (base.work[p.part] ??= {} as never) as Record<string, unknown>; // (copies kept before a part existed lack it)
         let newest = mark ?? 0;
         snap.forEach((d) => { bag[d.id] = plain(p.part, d.data()); newest = Math.max(newest, ms(d.data()[p.field])); });
         if (newest) base.marks[p.part] = newest;
@@ -95,4 +99,15 @@ export function myWorkChanged() {
   if (memo) memo = { ...memo, at: 0 };
   const uid = auth.currentUser?.uid;
   if (uid) { const k = load(uid); if (k) save({ ...k, at: 0 }); }
+}
+
+/** The learner deleted one of their own records (a question taken back): forget it on the device too. */
+export function forgetMine(part: keyof MyWork, id: string) {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const k = load(uid);
+  if (!k?.work[part]) return;
+  const work = { ...k.work, [part]: { ...k.work[part] } };
+  delete (work[part] as Record<string, unknown>)[id];
+  save({ ...k, work });
 }

@@ -7,6 +7,9 @@ import type { ClassInfo } from './audience';
 
 export const CATALOG_VERSION = 1;
 
+/** A question the teacher answered and shared with a class (never with the learner's name). */
+export interface Faq { id: string; question: string; answer: string; lessonId: string; lessonTitle: string; unitId: string; classIds: string[]; answeredAt: number }
+
 /** A teacher's notice to learners (Teacher page, Notices). */
 export interface Notice { id: string; title: string; body: string; link?: string; classIds: string[]; createdAt: number; by: string }
 export type LessonSummary = Omit<Lesson, 'blocks'> & { blocks: []; blockCount: number };
@@ -22,15 +25,17 @@ export interface Catalog {
   classes: ClassInfo[];
   /** The teacher's notices (newest 40). Older catalogs have none. */
   notices?: Notice[];
+  /** Answers the teacher shared with classes (Ask the teacher). Older catalogs have none. */
+  faq?: Faq[];
 }
 // Every catalog item also carries `addedAt`: when learners could first see it (for "New" in notifications).
 
-export type CatalogKind = 'lessons' | 'tests' | 'assignments' | 'units' | 'materials' | 'notices';
+export type CatalogKind = 'lessons' | 'tests' | 'assignments' | 'units' | 'materials' | 'notices' | 'faq';
 const strip = <T>(x: T) => JSON.parse(JSON.stringify(x)) as T; // no undefined values (Firestore refuses them)
 
 /** What the catalog keeps for one item, or null if learners must not see it (draft, teacher-only). */
 export function catalogEntry(kind: CatalogKind, item: Record<string, unknown>): Record<string, unknown> | null {
-  if (kind === 'notices') return strip(item);
+  if (kind === 'notices' || kind === 'faq') return strip(item);
   if (!item.published) return null;
   if (kind === 'materials' && item.audience !== 'learners') return null;
   if (kind === 'lessons') {
@@ -52,7 +57,7 @@ export function withEntry(cat: Catalog, kind: CatalogKind, id: string, item: Rec
 const keepNewest = (list: Record<string, unknown>[]) => [...list].sort((a, b) => Number(b.createdAt) - Number(a.createdAt)).slice(0, 40);
 
 /** Build the catalog from full lists (pure; used by the teacher's device and the unit tests). */
-export function buildCatalog(all: { lessons: Lesson[]; tests: Assessment[]; assignments: Assignment[]; units: Unit[]; materials: Material[]; classes?: ClassInfo[]; notices?: Notice[] }, now = Date.now(), prev?: Catalog | null): Catalog {
+export function buildCatalog(all: { lessons: Lesson[]; tests: Assessment[]; assignments: Assignment[]; units: Unit[]; materials: Material[]; classes?: ClassInfo[]; notices?: Notice[]; faq?: Faq[] }, now = Date.now(), prev?: Catalog | null): Catalog {
   // Keep when each item first reached learners; items new to the catalog date from their creation.
   // (Items already listed before addedAt existed keep their own date, so nothing old shows up as "new".)
   const addedAt = (kind: CatalogKind, x: Record<string, unknown>) => {
@@ -71,5 +76,6 @@ export function buildCatalog(all: { lessons: Lesson[]; tests: Assessment[]; assi
     materials: keep('materials', all.materials),
     classes: (all.classes ?? []).map(({ id, name, year, retired }) => ({ id, name, year, retired: !!retired })),
     notices: keepNewest(keep('notices', all.notices ?? [])) as unknown as Notice[],
+    faq: keep('faq', all.faq ?? []) as unknown as Faq[],
   };
 }

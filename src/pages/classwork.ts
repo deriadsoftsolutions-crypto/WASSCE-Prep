@@ -104,7 +104,7 @@ async function drawClasswork(el: HTMLElement) {
   const newLessons = lessonRows.filter((r) => !r.done).length;
 
   el.innerHTML = `
-    <div class="page-head"><h1>Classwork</h1><span class="muted">${teacher ? 'Teacher preview' : `${esc(l.className)}${l.year ? ` · STEM ${l.year}` : ''}`}</span></div>
+    <div class="page-head"><h1>Classwork</h1><span class="row" style="gap:10px"><span class="muted">${teacher ? 'Teacher preview' : `${esc(l.className)}${l.year ? ` · STEM ${l.year}` : ''}`}</span>${teacher ? '' : `<a class="btn btn-sm" href="/questions">${icon('hint', 16)} Ask the teacher</a>`}</span></div>
     ${teacher ? feedbackHTML('info', 'You are signed in as the teacher.', '<p style="margin:6px 0">Below is everything that is published, so you can preview it. Learners see the work set for their own class first. To create, edit or mark work, use the Teacher page.</p><a class="btn btn-primary" href="/teacher">Go to the Teacher page</a>') : ''}
     <div class="cw-summary" role="status">
       <span><b>${todo.length}</b> to do</span><span><b>${newLessons}</b> new lesson${newLessons === 1 ? '' : 's'}</span><span><b>${finished.length}</b> done</span>

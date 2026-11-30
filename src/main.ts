@@ -98,6 +98,7 @@ async function boot() {
   route('/assignments/:id', assignmentPage, 'assignments');
   route('/tests/:id', testPage, 'assignments');
   route('/lessons/:id', lessonPage, 'assignments');
+  route('/questions', async (el) => (await import('./pages/questions')).questionsPage(el), 'assignments');
   route('/notifications', async (el) => (await import('./pages/notifications')).notificationsPage(el));
   route('/study/:id', async (el, p) => (await import('./pages/study')).studyPage(el, p), 'learn');
   route('/view', async (el) => (await import('./pages/viewer')).viewerPage(el), 'learn');

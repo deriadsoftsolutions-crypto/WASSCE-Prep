@@ -74,7 +74,7 @@ async function renderDashboard(el: HTMLElement) {
     history.replaceState(history.state, '', '/teacher');
   }
   if (!usingFirebase) tab = 'overview';
-  const tabs = [['overview', 'Overview'], ['classes', 'Classes'], ['curriculum', 'Curriculum'], ['lessons', 'Lessons'], ['tests', 'Tests'], ['assignments', 'Assignments'], ['portfolios', 'Portfolios'], ['photos', 'Photos & names'], ['notices', 'Notices']];
+  const tabs = [['overview', 'Overview'], ['classes', 'Classes'], ['curriculum', 'Curriculum'], ['lessons', 'Lessons'], ['tests', 'Tests'], ['assignments', 'Assignments'], ['portfolios', 'Portfolios'], ['photos', 'Photos & names'], ['questions', 'Questions'], ['notices', 'Notices']];
   const me = learner();
   el.innerHTML = `
     <div class="t-layout">
@@ -111,6 +111,7 @@ async function renderDashboard(el: HTMLElement) {
   else if (tab === 'portfolios') await mountTeacherPortfolios(body);
   else if (tab === 'photos') await mountTeacherPhotos(body, () => void menuCounts(el));
   else if (tab === 'classes') await mountTeacherClasses(body, () => void menuCounts(el));
+  else if (tab === 'questions') await (await import('./teacherQuestions')).mountTeacherQuestions(body, () => void menuCounts(el));
   else if (tab === 'notices') await (await import('./teacherNotices')).mountTeacherNotices(body);
   else if (tab === 'curriculum') await mountTeacherCurriculum(body, () => (el.querySelector('[data-tab="lessons"]') as HTMLElement | null)?.click());
   else await renderOverview(body);
@@ -139,6 +140,8 @@ async function menuCounts(el: HTMLElement) {
     const [cls, ls] = await Promise.all([listClasses(), listLearners()]);
     const toPlace = cls.length ? unmatched(ls, cls).length : 0;
     set('classes', !cls.length ? 'set up' : toPlace ? `${toPlace} to place` : '', true);
+    const waitingQs = (await import('../firebase/questions').then((q) => q.allQuestions()).catch(() => [])).filter((q) => q.status === 'open').length;
+    set('questions', waitingQs ? `${waitingQs} waiting` : '', true);
     void outsideNotice(el, ls, cls);
     const ov = el.querySelector<HTMLElement>('[data-ovphotos]');
     if (ov) ov.innerHTML = waiting ? `<div class="card" style="margin-bottom:16px"><p style="margin:0"><b>${waiting} profile photo${waiting === 1 ? '' : 's'}</b> waiting for your approval. <button type="button" class="btn btn-sm" data-tab="photos">Review photos</button></p></div>` : '';

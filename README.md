@@ -196,6 +196,14 @@ Learners can turn on **Phone alerts** at the top of Notifications. Then their ph
 
 Until then, phone alerts stay off and the Notices page says so; everything else works. Local testing: `wrangler pages dev dist --d1 PUSH_DB` with `PUSH_ALLOW_LOCAL=1` in `.dev.vars`, then `node tests/e2e/push.cjs` (it stands in for the push service and decrypts each alert like a phone).
 
+## Ask the teacher
+
+Learners ask questions on **Ask the teacher** (`/questions`): about a lesson (every lesson page and the lesson player have *Ask the teacher*, with the lesson already chosen) or a general question. Only the teacher sees a question. Learners can take a question back until it is answered (at most 10 waiting at a time).
+
+On Teacher > **Questions** (with a "waiting" count in the menu and on the bell), the teacher answers and chooses who sees the answer: only the learner, the learner's class, or their whole STEM year. A shared answer never shows who asked. It appears under *Questions about this lesson* on that lesson and under *Answered for your class*, and can be changed or un-shared later. The learner sees "Your teacher answered" under the bell (and on their phone, if alerts are on).
+
+Data: `learners/{uid}/questions/{id}` (the learner reads their own with the rest of their work, `src/firebase/mywork.ts`; the teacher reads all). Shared answers travel in the catalog (`faq`), so they cost no extra reads. Rules: learners create, read and take back only their own, and cannot answer or share.
+
 ## Unit lesson player
 
 From a unit page, **Start the lesson player** (`/study/:unitId`) opens the unit's running order on the left: each lesson, followed by the quick test and practical set with it (Teacher Manual key assessments after those), then any unit assessments, with ticks and progress rings. The right shows the current step: a lesson's slides (the slide pictures, so no video data), its text and quick checks, or a test or assignment to open. **Previous** and **Next** walk the order; the place is remembered. On phones the running order folds into a bar at the top.

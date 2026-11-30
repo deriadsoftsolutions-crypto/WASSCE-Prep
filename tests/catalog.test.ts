@@ -57,3 +57,12 @@ test('addedAt: when learners could first see an item (drives "New" notifications
   const old = { ...first, tests: [{ id: 't1', published: true, createdAt: 5 }] } as never;
   assert.equal(buildCatalog({ lessons: [], tests: [{ id: 't1', published: true, createdAt: 5 } as never], assignments: [], units: [], materials: [] }, 999, old).tests[0].addedAt, 5, 'old catalogs without addedAt: no flood of new');
 });
+
+test('shared answers (faq): added, changed, removed when unshared', () => {
+  const base = buildCatalog({ lessons: [], tests: [], assignments: [], units: [], materials: [], faq: [{ id: 'q1', question: 'Q?', answer: 'A.', lessonId: 'l1', lessonTitle: 'L', unitId: 'u', classIds: ['2scia'], answeredAt: 5 }] }, 10);
+  assert.equal(base.faq!.length, 1);
+  assert.ok(!JSON.stringify(base.faq).includes('learnerName'), 'never a name');
+  const edited = withEntry(base, 'faq', 'q1', { question: 'Q?', answer: 'Better answer.', classIds: ['year:2'] }, 20);
+  assert.deepEqual(edited.faq!.map((f) => f.answer), ['Better answer.']);
+  assert.equal(withEntry(edited, 'faq', 'q1', null).faq!.length, 0);
+});

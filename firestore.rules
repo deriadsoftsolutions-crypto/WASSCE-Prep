@@ -159,6 +159,22 @@ service cloud.firestore {
         allow write: if isTeacher();
       }
 
+      // Ask the teacher: a learner asks, reads their own, and may take back a question until it is answered.
+      // Only teachers answer and share (a shared answer reaches the class through the catalog, without the name).
+      function questionOk() {
+        let d = request.resource.data;
+        return d.uid == request.auth.uid && d.text is string && d.text.size() >= 5 && d.text.size() <= 1000
+          && d.status == 'open' && d.get('answer', null) == null && d.get('shared', false) == false
+          && d.updatedAt is int;
+      }
+      match /questions/{qid} {
+        allow read: if signedIn() && (request.auth.uid == uid || isTeacher());
+        allow create: if signedIn() && request.auth.uid == uid && questionOk();
+        allow update: if isTeacher()
+          || (signedIn() && request.auth.uid == uid && resource.data.status == 'open' && questionOk());
+        allow delete: if isTeacher() || (signedIn() && request.auth.uid == uid && resource.data.status == 'open');
+      }
+
       // Profile photo: the learner sends a small JPEG for approval; only a teacher can approve it.
       // Only the learner and teachers can see it.
       match /profile/{docId} {
@@ -194,6 +210,9 @@ service cloud.firestore {
       allow read: if isTeacher();
     }
     match /{path=**}/profile/{id} {
+      allow read: if isTeacher();
+    }
+    match /{path=**}/questions/{id} {
       allow read: if isTeacher();
     }
 

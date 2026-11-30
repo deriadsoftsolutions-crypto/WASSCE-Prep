@@ -121,8 +121,9 @@ export async function rebuildCatalog(): Promise<void> {
   const [lessons, tests, assignments, units, materials, classes, notices, prevSnap] = await Promise.all([
     listLessons(), listAssessments(), listAssignments(), listUnits(), listMaterials(true), listClasses(true), listNotices().catch(() => []), getDoc(ref).catch(() => null),
   ]);
+  const faq = await import('./questions').then((q) => q.sharedFaq()).catch(() => []);
   const prev = prevSnap?.exists() && (prevSnap.data() as Catalog).v === CATALOG_VERSION ? (prevSnap.data() as Catalog) : null;
-  await setDoc(ref, buildCatalog({ lessons, tests, assignments, units, materials, classes, notices }, Date.now(), prev));
+  await setDoc(ref, buildCatalog({ lessons, tests, assignments, units, materials, classes, notices, faq }, Date.now(), prev));
 }
 
 /** Teacher page opened: make sure the catalog exists and is current (once per browser session). */

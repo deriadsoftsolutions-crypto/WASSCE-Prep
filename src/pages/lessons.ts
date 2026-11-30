@@ -106,6 +106,8 @@ export async function lessonPage(el: HTMLElement, params: Record<string, string>
       ${lesson.topicId ? `<a class="btn" href="/topic/${lesson.topicId}">Practise topic ${lesson.topicId}</a>` : ''}
     </div>`;
   mountLessonBody(el.querySelector('[data-lessonbody]') as HTMLElement, lesson, finishedAt);
+  // Questions about this lesson (answers the teacher shared) and "Ask the teacher".
+  void import('./questions').then((q) => q.lessonFaqHTML(lesson.id, lesson.title)).then((h) => { if (h) el.insertAdjacentHTML('beforeend', h); });
 }
 
 /**

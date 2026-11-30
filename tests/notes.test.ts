@@ -63,3 +63,14 @@ test('timeAgo', () => {
   assert.equal(timeAgo(now - 3 * 3600_000, now), '3 h ago');
   assert.equal(timeAgo(now - 30 * 3600_000, now), 'Yesterday');
 });
+
+test('an answered question shows in the bell; a waiting one does not', () => {
+  const work = { ...empty, questions: {
+    q1: { id: 'q1', status: 'answered', text: 'Why does elif need a condition?', answer: 'Because elif means else if: it checks another condition.', answeredAt: now - 60_000, updatedAt: now - 60_000 },
+    q2: { id: 'q2', status: 'open', text: 'Waiting one', updatedAt: now - 30_000 },
+  } } as never;
+  const n = buildNotes(cat, work, me, now).filter((x) => x.kind === 'answer');
+  assert.equal(n.length, 1);
+  assert.match(n[0].title, /^Your teacher answered: Why does elif need a condition\?/);
+  assert.equal(n[0].href, '/questions');
+});

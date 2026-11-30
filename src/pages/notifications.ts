@@ -61,13 +61,14 @@ export async function teacherItems(): Promise<TeacherItem[]> {
     { title: 'Hand-ins waiting for a mark', body: 'Open Assignments, then Mark.', href: '/teacher#assignments', count: toMark, icon: 'clip' },
     { title: 'Test answers to check and release', body: 'Tests where you release results yourself.', href: '/teacher#tests', count: toRelease, icon: 'test' },
     { title: 'Photos and names to approve', body: 'Open Photos and names.', href: '/teacher#photos', count: waiting, icon: 'camera' },
+    { title: 'Questions waiting for an answer', body: 'Open Questions.', href: '/teacher#questions', count: (await import('../firebase/questions').then((q) => q.allQuestions()).catch(() => [])).filter((q) => q.status === 'open').length, icon: 'hint' },
     { title: 'Birthdays today', body: bdays.join(', '), href: '/notifications', count: bdays.length, icon: 'cake' },
     { title: 'Learners to place in a class', body: 'They typed their class before classes were fixed.', href: '/teacher#classes', count: toPlace, icon: 'teacher' },
   ];
   return items.filter((x) => x.count > 0);
 }
 
-const KIND_ICON: Record<Note['kind'], string> = { notice: 'megaphone', new: 'book', due: 'clock', marked: 'check', result: 'test', birthday: 'cake' };
+const KIND_ICON: Record<Note['kind'], string> = { notice: 'megaphone', new: 'book', due: 'clock', marked: 'check', result: 'test', birthday: 'cake', answer: 'hint' };
 
 export async function notificationsPage(el: HTMLElement) {
   const l = learner();

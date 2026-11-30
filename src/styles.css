@@ -1011,3 +1011,15 @@ details > summary { min-height: var(--tap); padding: 10px 0; box-sizing: border-
 .detail-block:first-of-type { border-top: 0; padding-top: 0; }
 .detail-block h3 { margin: 0 0 6px; font-size: 1.05rem; }
 .sign-in-name { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--muted); }
+
+/* Ask the teacher */
+.qa { margin-bottom: 10px; }
+.qa.open { border-style: dashed; }
+.qa-q { margin: 8px 0; font-weight: 600; white-space: pre-wrap; }
+.faq summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.faq { margin-bottom: 8px; padding: 10px 14px; }
+.faq-answer { display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; padding: 10px 12px; border-radius: var(--radius); background: var(--primary-soft); }
+.faq-answer > div { flex: 1; min-width: 0; white-space: pre-wrap; }
+.faq-answer > div p { white-space: normal; }
+.lesson-ask { margin-top: 24px; padding-top: 16px; border-top: 1.5px solid var(--line); }
+.note-ico.answer { border-color: var(--ok); color: var(--ok); }

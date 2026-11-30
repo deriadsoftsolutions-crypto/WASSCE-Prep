@@ -178,6 +178,7 @@ export async function studyPage(el: HTMLElement, params: Record<string, string>)
       if (!full) { body.innerHTML = '<div class="card"><p class="mark-bad" style="margin:0">Could not open this lesson. Check your internet connection.</p></div>'; return; }
       body.innerHTML = `<h2 class="sp-title">${esc(full.title)}</h2>${slidesHTML(full)}<div data-sp-lesson></div>`;
       mountLessonBody(body.querySelector('[data-sp-lesson]') as HTMLElement, full, finished.get(full.id), () => { finished.set(full.id, Date.now()); drawOutline(); });
+      void import('./questions').then((q) => q.lessonFaqHTML(full.id, full.title)).then((h) => { if (h && steps[current] === s) body.insertAdjacentHTML('beforeend', h); });
       wireSlides();
     } else if (s.kind === 'test') {
       const t = s.item; const r = work.results[t.id];
