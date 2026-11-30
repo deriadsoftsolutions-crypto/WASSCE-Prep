@@ -1006,3 +1006,8 @@ details > summary { min-height: var(--tap); padding: 10px 0; box-sizing: border-
 .note-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--urgent); display: inline-block; }
 .note-row { grid-template-columns: auto minmax(0, 1fr) auto; }
 .push-card { margin-bottom: 12px; }
+.note-ico.birthday { background: var(--accent-soft); border-color: var(--accent); }
+.detail-block { padding: 12px 0; border-top: 1px solid var(--line); }
+.detail-block:first-of-type { border-top: 0; padding-top: 0; }
+.detail-block h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.sign-in-name { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--muted); }

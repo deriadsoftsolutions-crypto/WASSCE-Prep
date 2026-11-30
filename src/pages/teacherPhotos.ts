@@ -1,10 +1,11 @@
-/** Teacher dashboard: Photos (approve or reject learners' profile pictures). */
+/** Teacher dashboard: Photos and names (approve or reject learners' profile pictures and name changes). */
 import { esc } from '../lib/dom';
 import { confirmDialog, feedbackHTML, toast } from '../lib/ui';
 import { avatarHTML } from '../lib/avatar';
 import { listLearners, type LearnerInfo } from '../firebase/assignments';
 import { allPhotos, approvePhoto, rejectPhoto, removePhoto, type PhotoDoc } from '../firebase/profilePhoto';
 import { fmtDay } from './portfolioView';
+import { approveName, rejectName } from '../firebase/profileDetails';
 
 export async function mountTeacherPhotos(host: HTMLElement, onChange?: () => void) {
   host.innerHTML = '<div class="skel"><span class="tall"></span><span></span></div>';
@@ -15,7 +16,18 @@ export async function mountTeacherPhotos(host: HTMLElement, onChange?: () => voi
   const render = () => {
     const waiting = photos.filter((p) => p.pending).sort((a, b) => (a.pendingAt ?? 0) - (b.pendingAt ?? 0));
     const approved = photos.filter((p) => p.approved);
+    const names = learners.filter((l) => l.pendingName);
     host.innerHTML = `
+      <section class="card" data-names>
+        <h3>Name changes waiting (${names.length})</h3>
+        <p class="muted small" style="margin-top:-6px">The new name is what classmates and you see. The learner keeps signing in with the name they signed up with.</p>
+        ${names.length ? names.map((l) => `<div class="photo-row" data-nrow="${esc(l.id)}">
+          ${avatarHTML(l.pendingName!, null, 48)}
+          <div class="profile-main"><b>${esc(l.name)}</b> wants to be shown as <b>${esc(l.pendingName!)}</b><div class="muted small">${esc(l.className)}</div>
+            <div class="row" style="margin-top:8px"><button class="btn btn-primary btn-sm" data-napprove="${esc(l.id)}" type="button">Approve</button>
+              <button class="btn btn-sm" data-nreject="${esc(l.id)}" type="button">Reject</button></div>
+            <div data-nslot></div></div></div>`).join('') : '<p class="muted" style="margin:0">No name changes waiting.</p>'}
+      </section>
       <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">Profile photos</h2>
         <span class="muted small">Only the learner and teachers can see these photos. A photo shows once you approve it.</span></div>
       <section class="card" data-photos>
@@ -38,6 +50,25 @@ export async function mountTeacherPhotos(host: HTMLElement, onChange?: () => voi
   host.onclick = async (e) => {
     const t = e.target as HTMLElement;
     try {
+      const na = t.closest<HTMLElement>('[data-napprove]')?.dataset.napprove;
+      if (na) {
+        const l = learners.find((x) => x.id === na)!;
+        await approveName({ uid: l.id, name: l.name, pendingName: l.pendingName!, className: l.className, classId: l.classId ?? '', signInName: l.signInName ?? '' });
+        toast(`${l.name} is now shown as ${l.pendingName}.`); await load(); render(); onChange?.(); return;
+      }
+      const nr = t.closest<HTMLElement>('[data-nreject]')?.dataset.nreject;
+      if (nr) {
+        const slot = host.querySelector(`[data-nrow="${nr}"] [data-nslot]`) as HTMLElement;
+        slot.innerHTML = `<label class="field" style="margin-top:8px"><span>Reason (the learner sees this)</span><input data-nreason placeholder="e.g. Please use your real name" /></label>
+          <button class="btn btn-sm btn-danger" data-nsend="${esc(nr)}" type="button">Reject name</button>`;
+        (slot.querySelector('input') as HTMLInputElement).focus();
+        return;
+      }
+      const ns = t.closest<HTMLElement>('[data-nsend]')?.dataset.nsend;
+      if (ns) {
+        await rejectName(ns, ((host.querySelector(`[data-nrow="${ns}"] [data-nreason]`) as HTMLInputElement)?.value ?? ''));
+        toast('Name change rejected.'); await load(); render(); onChange?.(); return;
+      }
       const ap = t.closest<HTMLElement>('[data-approve]')?.dataset.approve;
       if (ap) { await approvePhoto(ap); toast(`Approved ${who(ap).name}'s photo.`); await load(); render(); onChange?.(); return; }
       const rj = t.closest<HTMLElement>('[data-reject]')?.dataset.reject;

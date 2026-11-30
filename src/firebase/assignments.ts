@@ -137,15 +137,15 @@ export async function saveFeedback(fb: Feedback): Promise<void> {
   await setDoc(doc(db, 'learners', fb.learnerId, 'feedback', fb.assignmentId), fb);
 }
 
-export interface LearnerInfo { id: string; name: string; className: string; year?: number; classId?: string; loginKey?: string; prevYear?: number }
+export interface LearnerInfo { id: string; name: string; className: string; year?: number; classId?: string; loginKey?: string; prevYear?: number; pendingName?: string; signInName?: string }
 
 /** Teacher: every learner account (from learners/{uid} profiles). */
 export async function listLearners(): Promise<LearnerInfo[]> {
   const snap = await getDocs(collection(db, 'learners'));
   return snap.docs
     .map((d) => {
-      const x = d.data() as { name?: string; className?: string; year?: number; classId?: string; loginKey?: string; prevYear?: number };
-      return { id: d.id, name: x.name ?? '', className: x.className ?? '', year: x.year, classId: x.classId, loginKey: x.loginKey, prevYear: x.prevYear };
+      const x = d.data() as { name?: string; className?: string; year?: number; classId?: string; loginKey?: string; prevYear?: number; pendingName?: string; signInName?: string };
+      return { id: d.id, name: x.name ?? '', className: x.className ?? '', year: x.year, classId: x.classId, loginKey: x.loginKey, prevYear: x.prevYear, pendingName: x.pendingName, signInName: x.signInName };
     })
     .filter((x) => x.name)
     .sort((a, b) => a.className.localeCompare(b.className, undefined, { numeric: true }) || a.name.localeCompare(b.name));

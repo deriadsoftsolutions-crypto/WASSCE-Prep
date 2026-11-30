@@ -26,7 +26,10 @@ export async function learnerNotes(deviceOnly = false): Promise<Note[]> {
   const [{ getCatalog }, { myWork }] = await Promise.all([import('../firebase/catalog'), import('../firebase/mywork')]);
   const [cat, work] = await Promise.all([getCatalog().catch(() => null), myWork({ deviceOnly }).catch(() => null)]);
   if (!work) return [];
-  return buildNotes(cat, work, l);
+  // Classmates' birthdays: the class list, read at most once a day (firebase/birthdays.ts).
+  const bdays = l.classId ? await import('../firebase/birthdays').then((b) => b.classBirthdays(l.classId!)).catch(() => ({})) : {};
+  const { birthdayNotes } = await import('../lib/birthdays');
+  return [...birthdayNotes(bdays, l), ...buildNotes(cat, work, l)];
 }
 
 /** For the bell: how many notifications this learner has not seen. */
@@ -48,18 +51,23 @@ export async function teacherItems(): Promise<TeacherItem[]> {
   const tests = await tst.listAssessments();
   const shortTests = new Set(tests.filter((t) => t.showResults === 'teacher').map((t) => t.id));
   const toRelease = tdata.attempts.filter((a) => shortTests.has(a.assessmentId) && !tdata.results.some((r) => r.assessmentId === a.assessmentId && r.learnerId === a.learnerId)).length;
-  const waiting = photos.filter((p) => p.pending).length;
+  const waiting = photos.filter((p) => p.pending).length + learners.filter((l) => l.pendingName).length;
+  // Birthdays today, across the school (only learners who chose to share).
+  const { allBirthdays } = await import('../firebase/birthdays');
+  const { isBirthdayToday } = await import('../lib/birthdays');
+  const bdays = Object.entries(await allBirthdays().catch(() => ({}))).flatMap(([cid, list]) => Object.values(list).filter((e) => e?.md && isBirthdayToday(e.md)).map((e) => `${e.name} (${classes.find((c) => c.id === cid)?.name ?? cid})`));
   const toPlace = classes.length ? cls.unmatched(learners, classes).length : 0;
   const items: TeacherItem[] = [
     { title: 'Hand-ins waiting for a mark', body: 'Open Assignments, then Mark.', href: '/teacher#assignments', count: toMark, icon: 'clip' },
     { title: 'Test answers to check and release', body: 'Tests where you release results yourself.', href: '/teacher#tests', count: toRelease, icon: 'test' },
-    { title: 'Profile photos to approve', body: 'Open Photos.', href: '/teacher#photos', count: waiting, icon: 'camera' },
+    { title: 'Photos and names to approve', body: 'Open Photos and names.', href: '/teacher#photos', count: waiting, icon: 'camera' },
+    { title: 'Birthdays today', body: bdays.join(', '), href: '/notifications', count: bdays.length, icon: 'cake' },
     { title: 'Learners to place in a class', body: 'They typed their class before classes were fixed.', href: '/teacher#classes', count: toPlace, icon: 'teacher' },
   ];
   return items.filter((x) => x.count > 0);
 }
 
-const KIND_ICON: Record<Note['kind'], string> = { notice: 'megaphone', new: 'book', due: 'clock', marked: 'check', result: 'test' };
+const KIND_ICON: Record<Note['kind'], string> = { notice: 'megaphone', new: 'book', due: 'clock', marked: 'check', result: 'test', birthday: 'cake' };
 
 export async function notificationsPage(el: HTMLElement) {
   const l = learner();
@@ -92,7 +100,7 @@ export async function notificationsPage(el: HTMLElement) {
     const unread = isUnread(n, seen);
     const inner = `<span class="note-ico ${n.kind}">${icon(KIND_ICON[n.kind], 20)}</span>
       <span class="due-main"><b>${esc(n.title)}</b>${n.kind === 'notice' ? `<span class="note-body">${richText(n.body)}</span>` : `<br><span class="due-sub">${esc(n.body)}</span>`}
-        <span class="note-time">${unread ? '<span class="note-dot" aria-label="New"></span>' : ''}${esc(timeAgo(n.at, now))}</span></span>`;
+        <span class="note-time">${unread ? '<span class="note-dot" aria-label="New"></span>' : ''}${esc(n.kind === 'birthday' ? 'Today' : timeAgo(n.at, now))}</span></span>`;
     return n.href === '/notifications'
       ? `<div class="due-row note-row ${unread ? 'unread' : ''} ${n.urgent ? 'urgent' : ''}">${inner}</div>`
       : `<a class="due-row note-row ${unread ? 'unread' : ''} ${n.urgent ? 'urgent' : ''}" href="${esc(n.href)}">${inner}</a>`;

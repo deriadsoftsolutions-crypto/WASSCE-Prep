@@ -6,9 +6,9 @@
  * Anyone can read the list (sign-up needs it before signing in); only teachers can change it.
  */
 import {
-  arrayUnion, collection, doc, setDoc, updateDoc, writeBatch,
+  arrayUnion, deleteField, collection, doc, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore';
-import { getDocs } from './reads';
+import { getDoc, getDocs } from './reads';
 import { db } from './app';
 import { classIdFor, sortClasses, type ClassInfo } from '../lib/audience';
 import type { LearnerInfo } from './assignments';
@@ -99,6 +99,15 @@ export async function moveLearner(l: LearnerInfo, c: SchoolClass): Promise<void>
     ...(l.year && l.year !== c.year ? { prevYear: l.year, yearSetAt: Date.now() } : {}),
   });
   if (loginKey !== c.id) batch.update(doc(db, 'classes', c.id), { aliases: arrayUnion(loginKey) });
+  // A shared birthday moves to the new class's list.
+  const from = l.classId;
+  if (from && from !== c.id) {
+    const entry = ((await getDoc(doc(db, 'birthdays', from)).catch(() => null))?.data() as Record<string, unknown> | undefined)?.[l.id];
+    if (entry) {
+      batch.set(doc(db, 'birthdays', from), { [l.id]: deleteField() }, { merge: true });
+      batch.set(doc(db, 'birthdays', c.id), { [l.id]: entry }, { merge: true });
+    }
+  }
   await batch.commit();
   forgetClasses();
 }

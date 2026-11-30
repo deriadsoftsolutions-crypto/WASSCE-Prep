@@ -74,7 +74,7 @@ async function renderDashboard(el: HTMLElement) {
     history.replaceState(history.state, '', '/teacher');
   }
   if (!usingFirebase) tab = 'overview';
-  const tabs = [['overview', 'Overview'], ['classes', 'Classes'], ['curriculum', 'Curriculum'], ['lessons', 'Lessons'], ['tests', 'Tests'], ['assignments', 'Assignments'], ['portfolios', 'Portfolios'], ['photos', 'Photos'], ['notices', 'Notices']];
+  const tabs = [['overview', 'Overview'], ['classes', 'Classes'], ['curriculum', 'Curriculum'], ['lessons', 'Lessons'], ['tests', 'Tests'], ['assignments', 'Assignments'], ['portfolios', 'Portfolios'], ['photos', 'Photos & names'], ['notices', 'Notices']];
   const me = learner();
   el.innerHTML = `
     <div class="t-layout">
@@ -133,7 +133,7 @@ async function menuCounts(el: HTMLElement) {
     set('tests', c.openTests ? `${c.openTests} open` : '');
     set('assignments', c.toMark ? `${c.toMark} to mark` : '', true);
     const { allPhotos } = await import('../firebase/profilePhoto');
-    const waiting = (await allPhotos()).filter((p) => p.pending).length;
+    const waiting = (await allPhotos()).filter((p) => p.pending).length + (await import('../firebase/assignments').then((a) => a.listLearners()).catch(() => [])).filter((l) => l.pendingName).length;
     set('photos', waiting ? `${waiting} waiting` : '', true);
     const [{ listClasses, unmatched }, { listLearners }] = await Promise.all([import('../firebase/classes'), import('../firebase/assignments')]);
     const [cls, ls] = await Promise.all([listClasses(), listLearners()]);

@@ -177,9 +177,9 @@ export async function ensureProfile(l: Learner): Promise<Learner | null> {
       await setDoc(ref, JSON.parse(JSON.stringify({ name: l.name, className: l.className, year: l.year, createdAt: l.createdAt, role: 'learner', classId: l.classId })));
       return null;
     }
-    const d = snap.data() as { className?: string; year?: 1 | 2 | 3; classId?: string };
-    if ((d.className ?? l.className) === l.className && (d.year ?? l.year) === l.year && (d.classId ?? l.classId) === l.classId) return null;
-    const next: Learner = { ...l, className: d.className ?? l.className, year: d.year ?? l.year, ...(d.classId ? { classId: d.classId } : {}) };
+    const d = snap.data() as { name?: string; className?: string; year?: 1 | 2 | 3; classId?: string };
+    if ((d.name ?? l.name) === l.name && (d.className ?? l.className) === l.className && (d.year ?? l.year) === l.year && (d.classId ?? l.classId) === l.classId) return null;
+    const next: Learner = { ...l, name: d.name ?? l.name, className: d.className ?? l.className, year: d.year ?? l.year, ...(d.classId ? { classId: d.classId } : {}) };
     cacheProfile(next);
     return next;
   } catch { profileChecked = ''; return null; }

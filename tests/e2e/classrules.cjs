@@ -24,7 +24,8 @@ const check = (l, ok, x = '') => { if (!ok) fails++; console.log(ok ? 'ok  ' : '
   check('learner cannot move to another class', (await patch({ classId: { stringValue: '3scia' } }, ['classId'])).status === 403);
   check('learner cannot change their year', (await patch({ year: { integerValue: 3 } }, ['year'])).status === 403);
   check('learner cannot rename their class', (await patch({ className: { stringValue: '3 Sci A' } }, ['className'])).status === 403);
-  check('learner can still update their name', (await patch({ name: { stringValue: 'Ama K. Boateng' } }, ['name'])).status === 200);
+  check('learner cannot change the name others see (the teacher approves it)', (await patch({ name: { stringValue: 'Ama K. Boateng' } }, ['name'])).status === 403);
+  check('learner can ask for a new name', (await patch({ pendingName: { stringValue: 'Ama K. Boateng' } }, ['pendingName'])).status === 200);
   check('learner cannot add classes', (await fetch(`${FS}/classes?documentId=mine`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{"fields":{"name":{"stringValue":"x"}}}' })).status === 403);
   console.log(fails ? fails + ' FAILED' : 'ALL OK'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error('TEST FAILED', e.message); process.exit(1); });

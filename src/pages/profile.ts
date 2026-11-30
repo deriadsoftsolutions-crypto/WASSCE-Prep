@@ -7,6 +7,7 @@ import { avatarHTML } from '../lib/avatar';
 import { getPhoto, photoFromFile, submitPhoto, type PhotoDoc } from '../firebase/profilePhoto';
 import { changePin, isTeacher } from '../firebase/account';
 import { getMeta } from '../firebase/portfolio';
+import type { Learner } from '../types';
 
 const STATUS: Record<string, string> = { building: 'Building', 'handed-in': 'Handed in', returned: 'Returned for changes', marked: 'Marked' };
 
@@ -46,6 +47,7 @@ export async function profilePage(el: HTMLElement) {
         <p class="mark-bad small" data-photoerr style="margin:8px 0 0"></p>
       </div>
     </section>
+    <section class="card" data-details><h2>My details</h2><p class="muted">Loading...</p></section>
     <section class="card">
       <h2>My class and year</h2>
       ${l.classId
@@ -74,6 +76,7 @@ export async function profilePage(el: HTMLElement) {
       <button class="btn" data-act="signout" type="button">Sign out</button>
     </section>`;
 
+  void mountDetails(el.querySelector('[data-details]') as HTMLElement, l);
   const status = el.querySelector('[data-photostatus]') as HTMLElement;
   const err = el.querySelector('[data-photoerr]') as HTMLElement;
   el.addEventListener('change', async (e) => {
@@ -118,5 +121,65 @@ export async function profilePage(el: HTMLElement) {
     } finally {
       btn.disabled = false;
     }
+  });
+}
+
+/** "My details": the name others see (changed after the teacher approves), the sign-in name, date of birth and birthday sharing. */
+async function mountDetails(box: HTMLElement, l: Learner) {
+  const pd = await import('../firebase/profileDetails');
+  const { checkDob } = await import('../lib/birthdays');
+  let d: Awaited<ReturnType<typeof pd.myDetails>>;
+  try { d = await pd.myDetails(); } catch { box.innerHTML = '<h2>My details</h2><p class="mark-bad">Could not load your details. Check your internet connection.</p>'; return; }
+  const draw = (msg = '') => {
+    const today = new Date();
+    box.innerHTML = `<h2>My details</h2>
+      <div class="detail-block">
+        <h3>My name</h3>
+        <p style="margin:0">Your classmates and teacher see: <b>${esc(d.name)}</b></p>
+        ${d.pendingName ? `<p class="mark-ok" style="margin:6px 0">Waiting for your teacher to approve your new name: <b>${esc(d.pendingName)}</b>. <button class="btn btn-sm" type="button" data-cancelname>Cancel</button></p>` : ''}
+        ${d.nameRejected ? `<p class="mark-bad" style="margin:6px 0">Your teacher did not approve your last name change: ${esc(d.nameRejected)}</p>` : ''}
+        ${d.pendingName ? '' : `<form class="row" data-nameform style="margin-top:8px;align-items:end">
+          <label class="field" style="margin:0;flex:1 1 220px"><span>Change it to</span><input name="name" maxlength="40" autocomplete="name" placeholder="First name and surname" /></label>
+          <button class="btn" type="submit">Ask my teacher</button></form>`}
+        <p class="small sign-in-name">${icon('lock', 16)} To sign in, always type: <b>${esc(d.signInName)}</b></p>
+      </div>
+      <form class="detail-block" data-dobform novalidate>
+        <h3>My birthday</h3>
+        <label class="field" style="max-width:260px"><span>Date of birth</span><input type="date" name="dob" value="${esc(d.dob)}" max="${today.getFullYear() - 10}-12-31" min="${today.getFullYear() - 30}-01-01" /></label>
+        ${d.classId
+          ? `<label class="switch"><input type="checkbox" name="share" ${d.shareBirthday ? 'checked' : ''} /> Tell my classmates on my birthday</label>
+             <p class="muted small" style="margin:4px 0 10px">Only the day is shared with your class (${esc(l.className)}), never the year or your age. Your date of birth stays private: only you and your teachers see it.</p>`
+          : '<p class="muted small">Your date of birth stays private: only you and your teachers see it. (Birthday notices for classmates start once your teacher puts you in a class.)</p>'}
+        <button class="btn btn-primary" type="submit">Save my birthday</button>
+      </form>
+      ${msg ? `<p class="small" data-detailmsg style="margin:10px 0 0">${msg}</p>` : ''}`;
+  };
+  draw();
+  box.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target as HTMLFormElement;
+    const fd = new FormData(f);
+    const btn = f.querySelector('button[type=submit]') as HTMLButtonElement;
+    btn.disabled = true;
+    try {
+      if (f.matches('[data-nameform]')) {
+        const name = String(fd.get('name') ?? '').trim().replace(/\s+/g, ' ');
+        if (name === d.name) throw new Error('That is already your name.');
+        await pd.requestName(name);
+        d = { ...d, pendingName: name, nameRejected: '' };
+        draw('<span class="mark-ok">Sent. Your teacher will check your new name.</span>');
+      } else {
+        const dob = String(fd.get('dob') ?? '');
+        if (dob) { const err = checkDob(dob); if (err) throw new Error(err); }
+        const share = fd.get('share') === 'on';
+        await pd.saveBirthday({ dob, share, name: d.name, classId: d.classId });
+        d = { ...d, dob, shareBirthday: share && !!dob };
+        draw(`<span class="mark-ok">Saved.${share && dob ? ' Your class will see a birthday notice on the day.' : ''}</span>`);
+      }
+    } catch (ex) { btn.disabled = false; draw(`<span class="mark-bad">${esc((ex as Error).message || 'Could not save. Check your internet connection.')}</span>`); }
+  });
+  box.addEventListener('click', async (e) => {
+    if (!(e.target as HTMLElement).closest('[data-cancelname]')) return;
+    try { await pd.cancelNameRequest(); d = { ...d, pendingName: '' }; draw(); } catch { draw('<span class="mark-bad">Could not cancel. Check your internet connection.</span>'); }
   });
 }

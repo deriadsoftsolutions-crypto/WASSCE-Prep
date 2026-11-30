@@ -7,12 +7,13 @@
  *   due      an assignment due, or a test closing, within two days (or overdue in the last week)
  *   marked   the teacher marked an assignment
  *   result   a test result was released
+ *   birthday a classmate's (or the learner's own) birthday today (lib/birthdays.ts)
  */
 import { isForMe, type Me } from './audience';
 import type { Catalog } from './catalogBuild';
 import type { MyWork } from '../firebase/mywork';
 
-export type NoteKind = 'notice' | 'new' | 'due' | 'marked' | 'result';
+export type NoteKind = 'notice' | 'new' | 'due' | 'marked' | 'result' | 'birthday';
 export interface Note { id: string; kind: NoteKind; at: number; title: string; body: string; href: string; urgent?: boolean }
 
 const DAY = 86_400_000;
