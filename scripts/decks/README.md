@@ -32,6 +32,7 @@ A spec exports `{ file, title, footer, build({ L }, { images }) }`. `build` call
 - `table`
 - `rows` (icon rows)
 - `activity` (tasks, timer, and either example code and output, or a `sheet` worksheet/chart for discussion lessons)
+- `doc` (a letter, CV or job advert on "paper", with an optional side card naming its parts)
 - `quiz` (exit check)
 - `summary` (with homework)
 
@@ -41,7 +42,7 @@ Icons are PNG files in `scripts/decks/icons/` (white, for coloured circles). Boo
 
 ## Printable worksheets
 
-Scripts in `scripts/worksheets/` make printable PDFs with reportlab, for example `python3 scripts/worksheets/society-1-chart.py` (the Activity 1.1 impact analysis chart).
+Scripts in `scripts/worksheets/` make printable PDFs with reportlab, for example `python3 scripts/worksheets/society-1-chart.py` (the Activity 1.1 impact analysis chart) or `society-2-careers.py` (sample job postings, cover letter and CV templates, peer review checklist).
 
 ## Tests
 

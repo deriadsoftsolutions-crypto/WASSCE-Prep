@@ -237,6 +237,30 @@ function createDeck({ title, footer, subject = 'Robotics' }) {
       }
       if (footnote) T(s, footnote, { x: 5.9, y: 6.0, w: 6.8, h: 0.7, fontSize: 15, italic: true, color: C.text2 });
     },
+    /**
+     * A document on paper (a letter, CV or job advert), with an optional side card naming its parts.
+     * `paper` is a list of lines: a string, or { t, b (bold), i (italic), align, size, color, gap (space after, pt) }.
+     */
+    doc({ title: t, label, paper, fontSize = 13, side, notes }) {
+      const s = content(t, notes);
+      const w = side ? 8.1 : 12.1;
+      s.addShape(pres.shapes.RECTANGLE, { x: 0.6, y: 1.35, w, h: 5.55, fill: { color: 'FFFFFF' }, line: { color: 'B8C0B0', width: 1 }, shadow: { type: 'outer', blur: 4, offset: 2, angle: 90, color: '000000', opacity: 0.15 }, objectName: 'paper' });
+      if (label) T(s, label, { x: 0.85, y: 1.45, w: w - 0.5, h: 0.3, fontSize: 11, italic: true, color: C.text2 });
+      const runs = paper.map((p, i) => {
+        const o = typeof p === 'string' ? { t: p } : p;
+        return { text: o.t, options: { bold: !!o.b, italic: !!o.i, align: o.align ?? 'left', fontSize: o.size ?? fontSize, color: o.color ?? C.text1, breakLine: i < paper.length - 1, paraSpaceAfter: o.gap ?? 3 } };
+      });
+      T(s, runs, { x: 0.9, y: label ? 1.8 : 1.55, w: w - 0.6, h: label ? 4.95 : 5.2, valign: 'top', objectName: 'document' });
+      if (side) {
+        card(s, 8.95, 1.35, 3.75, 5.55, C.background2, 'parts card');
+        T(s, side.heading, { x: 9.2, y: 1.5, w: 3.3, h: 0.45, fontSize: 17, bold: true, color: C.accent1 });
+        const step = Math.min(0.95, 4.85 / side.parts.length);
+        side.parts.forEach(([head, body], i) => {
+          numDot(s, 9.2, 2.05 + i * step + 0.04, 0.42, i + 1, i % 2 ? C.accent2 : C.accent1, i % 2 ? C.text1 : C.background1);
+          T(s, [{ text: head, options: { bold: true, fontSize: 13, color: C.text1, breakLine: true } }, { text: body, options: { fontSize: 11.5, color: C.text2 } }], { x: 9.75, y: 2.0 + i * step, w: 2.85, h: step - 0.05, valign: 'top' });
+        });
+      }
+    },
     /** Exit check: numbered questions. */
     quiz({ title: t = 'Exit check', questions, notes }) {
       const s = content(t, notes);
