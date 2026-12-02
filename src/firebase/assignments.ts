@@ -63,6 +63,8 @@ export interface Feedback {
   maxMarks: number;
   comment: string;
   markedAt: number;
+  /** Score for each line of the marking scheme, when it was marked with the rubric. */
+  rubric?: number[];
 }
 
 export const classKey = (c: string) => c.toLowerCase().replace(/[^a-z0-9]/g, '');

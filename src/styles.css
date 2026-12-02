@@ -1023,3 +1023,33 @@ details > summary { min-height: var(--tap); padding: 10px 0; box-sizing: border-
 .faq-answer > div p { white-space: normal; }
 .lesson-ask { margin-top: 24px; padding-top: 16px; border-top: 1.5px solid var(--line); }
 .note-ico.answer { border-color: var(--ok); color: var(--ok); }
+
+/* ---------- Marking: tap-to-score, rubric, quick comments ---------- */
+.score-btns { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.score-btn {
+  min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: var(--radius);
+  border: 2px solid var(--border); background: var(--surface); color: var(--text);
+  font: 700 1.05rem var(--font-num); cursor: pointer;
+}
+.score-btn:hover { border-color: var(--primary); }
+.score-btn[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.score-input { width: 90px; min-height: 44px; }
+.rubric { display: grid; gap: 10px; margin-top: 12px; }
+.rubric-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.rubric-text { line-height: 1.35; }
+.rubric-total { font-size: 1.15rem; text-align: right; }
+.rubric-total b { font: 700 1.5rem var(--font-num); color: var(--primary); }
+@media (max-width: 640px) { .rubric-row { grid-template-columns: 1fr; } }
+.qc { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip {
+  min-height: 36px; padding: 4px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: .9rem;
+}
+.chip:hover { border-color: var(--primary); }
+.chip-mine { background: var(--primary-soft); }
+.chip-accent { background: var(--accent-soft); border-color: var(--accent); font-weight: 700; }
+.mark-progress .progress-bar { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-top: 8px; }
+.mark-progress .progress-bar span { display: block; height: 100%; background: var(--primary); }
+.mark-nav { justify-content: space-between; margin: 4px 0 10px; }
+.mark-panel { margin-top: 14px; padding-top: 12px; border-top: 2px solid var(--line); }
+.byq-answer { margin-top: 8px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius); white-space: pre-wrap; }

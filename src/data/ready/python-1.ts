@@ -237,10 +237,16 @@ export const practical: ReadyAssignment = {
 Hand in: upload status_reporter.py AND a screenshot (or photo) of the output.
 
 Marking (20 marks)
-- Identification: correct string variables (2), printed with labels (2)
-- Operational data: correct int, float and bool (3), printed with labels (3)
-- Calculations: power consumed correct (2), remaining minutes correct (2), both printed with clear meaning (2)
-- Report: title at the top (1), clear and well organised (2), program runs without errors (1)
+- Identification: correct string variables (2)
+- Identification printed with labels (2)
+- Operational data: correct int, float and bool (3)
+- Operational data printed with labels (3)
+- Power consumed calculated correctly (2)
+- Remaining minutes calculated correctly (2)
+- Both calculations printed with a clear meaning (2)
+- Report has a title at the top (1)
+- Report is clear and well organised (2)
+- Program runs without errors (1)
 
 Extra challenge (not marked): ask for the robot's name with input(), or show the remaining time in hours and minutes using // and %.`,
   };

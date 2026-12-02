@@ -16,6 +16,8 @@ import paper1 from '../data/paper1.json';
 import topicsData from '../data/topics.json';
 import type { Paper1Question, Topic } from '../types';
 import { richText } from './assignments';
+import { handleScoreClick, handleScoreInput, readScore, scoreRowHTML } from '../lib/scoreButtons';
+import { handleQuickComment, quickCommentsHTML, rememberComment } from '../lib/quickComments';
 import { topicIcon } from '../lib/icons';
 import { READY_TESTS } from '../data/ready';
 import { mountReadyPicker } from './readyPicker';
@@ -331,6 +333,20 @@ export async function mountTeacherTests(host: HTMLElement) {
       return scores;
     };
     const sum = (o: Record<string, number>) => Object.values(o).reduce((s, v) => s + v, 0);
+    // Marks for written answers are kept on this device as you give them, until you release the result.
+    const shortQs = questions.filter((q) => q.type === 'short');
+    const DRAFT = `wassce.testmarks.${a.id}`;
+    let drafts: Record<string, Record<string, number>> = (() => { try { return JSON.parse(localStorage.getItem(DRAFT) ?? '{}') ?? {}; } catch { return {}; } })();
+    const saveDrafts = () => { try { localStorage.setItem(DRAFT, JSON.stringify(drafts)); } catch { /* ignore */ } };
+    const given = (learnerId: string, qid: string): number | null => resultOf(learnerId)?.scores?.[qid] ?? drafts[learnerId]?.[qid] ?? null;
+    const setDraft = (learnerId: string, qid: string, v: number | null) => {
+      const d = { ...(drafts[learnerId] ?? {}) };
+      if (v === null) delete d[qid]; else d[qid] = v;
+      drafts = { ...drafts, [learnerId]: d }; saveDrafts();
+    };
+    const fullyMarked = (learnerId: string) => shortQs.every((q) => given(learnerId, q.id) !== null);
+    const readyToRelease = () => people.filter((p) => attemptOf(p.id) && !resultOf(p.id) && fullyMarked(p.id));
+    const manualFor = (learnerId: string) => Object.fromEntries(shortQs.map((q) => [q.id, given(learnerId, q.id) ?? 0]));
 
     const draw = () => {
       const submitted = people.filter((p) => attemptOf(p.id));
@@ -352,7 +368,9 @@ export async function mountTeacherTests(host: HTMLElement) {
           <div class="stat">Results released<b>${people.filter((p) => resultOf(p.id)).length}</b></div>
         </div>
         <div class="row" style="margin-bottom:12px">
-          ${!hasShort ? '<button class="btn btn-accent" data-releaseall type="button">Release all results</button>' : ''}
+          ${!hasShort ? '<button class="btn btn-accent" data-releaseall type="button">Release all results</button>'
+            : `<button class="btn btn-primary" data-byq="0" type="button" ${submitted.length ? '' : 'disabled'}>Mark written answers question by question</button>
+               <button class="btn btn-accent" data-releasemarked type="button" ${readyToRelease().length ? '' : 'disabled'}>Release marked results (${readyToRelease().length})</button>`}
           <button class="btn" data-csv type="button" ${submitted.length ? '' : 'disabled'}>Export results CSV</button>
         </div>
         <div class="table-wrap"><table class="data">
@@ -364,7 +382,7 @@ export async function mountTeacherTests(host: HTMLElement) {
               <td class="small">${status}</td>
               <td>${at && at.startedAt ? fmtTime((at.submittedAt - at.startedAt) / 1000) : '-'}</td>
               <td>${at ? `${sum(autoFor(at))}` : '-'}</td>
-              <td>${r ? `<b>${r.total} / ${r.max}</b> <span class="pill ok">Released</span>` : at && hasShort ? '<span class="pill accent">To mark</span>' : at ? `${sum(autoFor(at))} / ${a.totalMarks}` : '-'}</td>
+              <td>${r ? `<b>${r.total} / ${r.max}</b> <span class="pill ok">Released</span>` : at && hasShort ? (fullyMarked(p.id) ? `${sum({ ...autoFor(at), ...manualFor(p.id) })} / ${a.totalMarks} <span class="pill">Marked, not released</span>` : '<span class="pill accent">To mark</span>') : at ? `${sum(autoFor(at))} / ${a.totalMarks}` : '-'}</td>
               <td><div class="row" style="flex-wrap:nowrap;justify-content:center">
                 ${at ? `<button class="btn btn-sm btn-primary" data-mark="${esc(p.id)}" type="button">${hasShort && !r ? 'Mark' : 'View'}</button>` : ''}
                 ${st || at ? `<button class="btn btn-sm" data-retake="${esc(p.id)}" type="button">Allow retake</button>` : ''}</div></td></tr>`;
@@ -387,17 +405,20 @@ export async function mountTeacherTests(host: HTMLElement) {
           const k = key[q.id] ?? {};
           const yours = resp === null || resp === '' ? '<i>No answer</i>' : q.type === 'mcq' ? `${LETTERS[Number(resp)]}. ${esc(q.options?.[Number(resp)] ?? '')}` : richText(String(resp));
           const correct = q.type === 'mcq' && k.correct != null ? `${LETTERS[k.correct]}. ${esc(q.options?.[k.correct] ?? '')}` : q.type === 'number' ? `${k.value ?? ''} ${esc(q.unit ?? '')}` : richText(k.model ?? '');
-          const score = r?.scores?.[q.id] ?? auto[q.id];
+          const score = q.type === 'short' ? given(learnerId, q.id) : r?.scores?.[q.id] ?? auto[q.id];
           return `<div class="review-item ${q.type === 'short' ? '' : (score ?? 0) >= q.marks ? 'ok' : 'bad'}">
             <div class="qmeta"><span>Question ${i + 1} (${q.marks} mark${q.marks === 1 ? '' : 's'})</span>
-              ${q.type === 'short' ? `<label class="row small" style="gap:6px">Mark <input type="number" data-qmark="${esc(q.id)}" min="0" max="${q.marks}" step="0.5" style="width:90px" value="${score ?? ''}" /> / ${q.marks}</label>` : `<span>${score ?? 0} / ${q.marks}</span>`}</div>
+              ${q.type === 'short' ? '' : `<span>${score ?? 0} / ${q.marks}</span>`}</div>
             <p style="font-weight:600;margin:6px 0">${richText(q.text)}</p>
             <p style="margin:4px 0">Answer: <b>${yours}</b></p>
             ${correct ? `<p class="muted" style="margin:4px 0">${q.type === 'short' ? 'Model answer' : 'Correct'}: ${correct}</p>` : ''}
+            ${q.type === 'short' ? `<div class="row small" style="gap:8px;margin-top:6px"><b>Mark:</b>${scoreRowHTML(q.id, q.marks, score, `Question ${i + 1}`)}</div>` : ''}
           </div>`;
         }).join('')}
         <label class="field"><span>Comment for the learner (optional)</span><textarea data-comment rows="2">${esc(r?.comment ?? '')}</textarea></label>
-        <div class="row"><button class="btn btn-primary" data-release type="button">${r ? 'Update released result' : 'Release result to learner'}</button><span data-saved class="small"></span></div>
+        ${quickCommentsHTML()}
+        <div class="row" style="margin-top:10px">${r ? '' : '<button class="btn btn-primary" data-release="next" type="button">Release and next</button>'}
+          <button class="btn ${r ? 'btn-primary' : ''}" data-release="stay" type="button">${r ? 'Update released result' : 'Release result'}</button><span data-saved class="small"></span></div>
       </div>`;
       box.scrollIntoView({ behavior: 'smooth' });
     };
@@ -411,10 +432,70 @@ export async function mountTeacherTests(host: HTMLElement) {
       void import('../firebase/push').then((p) => p.sendAlert({ uids: [learnerId] }, { title: `Result: ${a.title}`, body: `${res.total} / ${res.max}`, url: `/tests/${a.id}`, tag: `result-${a.id}` }));
     };
 
+    /** Mark one written question for the whole class, one answer under another. */
+    const renderByQuestion = (qi: number) => {
+      const q = shortQs[qi];
+      const k = key[q.id] ?? {};
+      const subm = people.filter((p) => attemptOf(p.id));
+      const count = (qq: Question) => subm.filter((p) => given(p.id, qq.id) !== null).length;
+      host.innerHTML = `
+        <button class="btn btn-sm" data-results type="button">← Back to results</button>
+        <div class="page-head" style="margin-top:12px"><h2 style="margin:0">${esc(a.title)}</h2><span class="muted">Mark by question</span></div>
+        <div class="tabs" role="tablist" style="margin-bottom:12px">${shortQs.map((x, i) => `<button type="button" class="tab" role="tab" data-byq="${i}" aria-selected="${i === qi}">Question ${questions.indexOf(x) + 1} (<span data-count="${esc(x.id)}">${count(x)}</span>/${subm.length})</button>`).join('')}</div>
+        <div class="card"><p class="muted small" style="margin:0">Question ${questions.indexOf(q) + 1} · ${q.marks} mark${q.marks === 1 ? '' : 's'}</p>
+          <p style="font-weight:600;margin:6px 0">${richText(q.text)}</p>
+          ${k.model ? `<div class="model"><b>Model answer and marking points</b><br>${richText(k.model)}</div>` : ''}</div>
+        ${subm.map((p) => {
+          const resp = attemptOf(p.id)!.responses[q.id];
+          const released = !!resultOf(p.id);
+          return `<div class="card byq" data-learner="${esc(p.id)}">
+            <div class="row"><b>${esc(p.name)}</b><span class="muted small">${esc(p.className)}</span><span class="spacer"></span>${released ? '<span class="pill ok">Released</span>' : ''}</div>
+            <div class="byq-answer">${resp === null || resp === undefined || resp === '' ? '<i>No answer</i>' : richText(String(resp))}</div>
+            ${released ? `<p class="small muted" style="margin:6px 0 0">Mark given: ${given(p.id, q.id) ?? '-'} / ${q.marks}. Open the learner from the results to change it.</p>`
+              : `<div class="row small" style="gap:8px;margin-top:6px"><b>Mark:</b>${scoreRowHTML(q.id, q.marks, given(p.id, q.id), p.name)}</div>`}
+          </div>`;
+        }).join('')}
+        <div class="row" style="margin:12px 0 24px">${qi < shortQs.length - 1 ? `<button class="btn btn-primary" data-byq="${qi + 1}" type="button">Next question →</button>` : ''}
+          <button class="btn btn-accent" data-releasemarked type="button">Release marked results</button>
+          <button class="btn" data-results type="button">Back to results</button></div>`;
+      window.scrollTo({ top: 0 });
+    };
+
+    host.oninput = (e) => {
+      const row = handleScoreInput(e.target as HTMLElement);
+      const lid = row?.closest<HTMLElement>('[data-learner]')?.dataset.learner;
+      if (row && lid) setDraft(lid, row.dataset.scorerow!, readScore(row));
+    };
+
     draw();
     host.onclick = async (e) => {
       const t = e.target as HTMLElement;
-      if (t.closest('[data-back]')) { await load(); return renderList(); }
+      if (t.closest('[data-back]')) { host.oninput = null; await load(); return renderList(); }
+      if (t.closest('[data-results]')) { draw(); window.scrollTo({ top: 0 }); return; }
+      const bq = t.closest<HTMLElement>('[data-byq]')?.dataset.byq;
+      if (bq !== undefined) return renderByQuestion(Number(bq));
+      const scored = handleScoreClick(t);
+      if (scored) {
+        const lid = scored.closest<HTMLElement>('[data-learner]')!.dataset.learner!;
+        setDraft(lid, scored.dataset.scorerow!, readScore(scored));
+        const c = host.querySelector(`[data-count="${CSS.escape(scored.dataset.scorerow!)}"]`);
+        if (c) c.textContent = String(people.filter((p) => attemptOf(p.id) && given(p.id, scored.dataset.scorerow!) !== null).length);
+        return;
+      }
+      if (handleQuickComment(t)) return;
+      if (t.closest('[data-releasemarked]')) {
+        const todo = readyToRelease();
+        const waiting = people.filter((p) => attemptOf(p.id) && !resultOf(p.id)).length - todo.length;
+        if (!todo.length) return toast('No fully marked results to release yet. Give every written answer a mark first.');
+        if (!(await confirmDialog(`Release results to ${todo.length} learner(s)?${waiting ? ` ${waiting} still have written answers to mark; they wait.` : ''}`, 'Release'))) return;
+        try {
+          for (const p of todo) { await release(p.id, manualFor(p.id)); const d = { ...drafts }; delete d[p.id]; drafts = d; }
+          saveDrafts();
+          toast(`${todo.length} result(s) released.`);
+        } catch { toast('Could not release them all. Check your connection and try again.'); }
+        draw(); window.scrollTo({ top: 0 });
+        return;
+      }
       const mk = t.closest<HTMLElement>('[data-mark]')?.dataset.mark;
       if (mk) return showDetail(mk);
       const rt = t.closest<HTMLElement>('[data-retake]')?.dataset.retake;
@@ -445,19 +526,27 @@ export async function mountTeacherTests(host: HTMLElement) {
         downloadText(`${a.title.replace(/[^A-Za-z0-9]+/g, '-')}-results.csv`, rows.map((r) => r.map(csvCell).join(',')).join('\r\n'));
         return;
       }
-      if (t.closest('[data-release]')) {
+      const relBtn = t.closest<HTMLElement>('[data-release]');
+      if (relBtn) {
         const card = t.closest<HTMLElement>('[data-learner]')!;
+        const lid = card.dataset.learner!;
         const manual: Record<string, number> = {};
-        for (const inp of card.querySelectorAll<HTMLInputElement>('[data-qmark]')) {
-          const q = questions.find((x) => x.id === inp.dataset.qmark)!;
-          const v = Number(inp.value);
-          if (inp.value === '' || !(v >= 0 && v <= q.marks)) { (card.querySelector('[data-saved]') as HTMLElement).innerHTML = `<span class="mark-bad">Give every written answer a mark from 0 to ${q.marks}.</span>`; return; }
-          manual[q.id] = v;
+        for (const row of card.querySelectorAll<HTMLElement>('[data-scorerow]')) {
+          const v = readScore(row);
+          if (v === null) { (card.querySelector('[data-saved]') as HTMLElement).innerHTML = '<span class="mark-bad">Give every written answer a mark first.</span>'; return; }
+          manual[row.dataset.scorerow!] = v;
         }
         try {
-          await release(card.dataset.learner!, manual, (card.querySelector('[data-comment]') as HTMLTextAreaElement).value.trim());
-          toast('Result released.');
+          const comment = (card.querySelector('[data-comment]') as HTMLTextAreaElement).value.trim();
+          await release(lid, manual, comment);
+          rememberComment(comment);
+          const d = { ...drafts }; delete d[lid]; drafts = d; saveDrafts();
+          toast(`Result released: ${attemptOf(lid)?.learnerName ?? ''}.`);
           draw();
+          if (relBtn.dataset.release === 'next') {
+            const next = people.find((p) => attemptOf(p.id) && !resultOf(p.id));
+            if (next) showDetail(next.id); else toast('Every submitted test has a released result.');
+          }
         } catch {
           (card.querySelector('[data-saved]') as HTMLElement).innerHTML = '<span class="mark-bad">Could not save. Check your connection.</span>';
         }

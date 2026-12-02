@@ -13,6 +13,9 @@ import {
   type Assignment, type Feedback, type LearnerInfo, type Submission,
 } from '../firebase/assignments';
 import { dueText, richText } from './assignments';
+import { parseRubric, rubricComment } from '../lib/rubric';
+import { handleScoreClick, handleScoreInput, readScore, scoreRowHTML } from '../lib/scoreButtons';
+import { handleQuickComment, quickCommentsHTML, rememberComment } from '../lib/quickComments';
 import { icon } from '../lib/icons';
 import { READY_ASSIGNMENTS } from '../data/ready';
 import { mountReadyPicker } from './readyPicker';
@@ -139,42 +142,86 @@ export async function mountTeacherAssignments(host: HTMLElement) {
   const texts = new Map<string, string>(); // learnerId:fileIndex -> file text
   const runners = new Map<string, () => void>(); // open Python runners in the marking view
   const closeRunners = () => { runners.forEach((close) => close()); runners.clear(); };
+  const MODE_KEY = 'wassce.marking.mode';
+  let mode: 'one' | 'all' = (() => { try { return localStorage.getItem(MODE_KEY) === 'all' ? 'all' : 'one'; } catch { return 'one'; } })();
+  let current = ''; // learner shown in one-at-a-time mode
+
   const renderMarking = (a: Assignment) => {
     closeRunners();
+    const rubric = parseRubric(a.instructions, a.maxMarks);
     const people = inClass(a);
     const subFor = (id: string) => subs.find((s) => s.assignmentId === a.id && s.learnerId === id);
     const fbFor = (id: string) => feedback.find((f) => f.assignmentId === a.id && f.learnerId === id);
     // Learners who submitted but are no longer in the class list still appear.
     const extra = subs.filter((s) => s.assignmentId === a.id && !people.some((p) => p.id === s.learnerId))
       .map((s) => ({ id: s.learnerId, name: s.learnerName, className: s.className }));
-    const rows = [...people, ...extra].sort((x, y) => Number(!!subFor(y.id)) - Number(!!subFor(x.id)) || x.name.localeCompare(y.name));
-    host.innerHTML = `
-      <button class="btn btn-sm" data-back type="button">← All assignments</button>
-      <div class="page-head" style="margin-top:12px"><h2 style="margin:0">${esc(a.title)}</h2>
-        <span class="muted">${audienceCell(a, classes)} · ${esc(dueText(a))} · ${a.maxMarks} marks</span></div>
-      <details class="card"><summary><b>Instructions</b></summary><p style="margin:8px 0 0">${richText(a.instructions) || '-'}</p></details>
-      ${rows.length ? rows.map((p) => {
-        const s = subFor(p.id);
-        const f = fbFor(p.id);
-        return `<div class="card" data-learner="${esc(p.id)}">
-          <div class="row">${avatarHTML(p.name, approvedPhotoOf(p.id), 32)}<b>${esc(p.name)}</b><span class="muted small">${esc(p.className)}</span><span class="spacer"></span>
-            ${s ? `<span class="pill ok">Submitted ${fmtDate(s.submittedAt)}</span>${s.late ? ' <span class="pill" style="background:var(--bad-soft);color:var(--bad)">Late</span>' : ''}${isOutside(a, learnerById(p.id) ?? p) ? ` ${outsidePill(p.className)}` : ''}` : '<span class="pill">Not submitted</span>'}
-            ${f ? `<span class="pill ok">Marked ${f.mark} / ${f.maxMarks}</span>` : ''}</div>
-          ${s ? `
-            ${s.text ? `<div class="model" style="margin-top:10px;white-space:pre-wrap">${richText(s.text)}</div>` : ''}
-            ${s.text && looksLikePython(s.text) ? `<div class="row" style="margin-top:6px"><button class="btn btn-sm" data-runtext type="button">${icon('play', 16)} Run the typed answer as Python</button></div><div data-runbox="text"></div>` : ''}
-            ${s.files.length ? `<div class="row" style="margin-top:10px">${s.files.map((file, i) => `<button class="btn btn-sm" data-file="${i}" type="button">${icon('file', 18)} ${esc(file.name)}</button>`).join('')}</div>` : ''}
-            ${s.files.some(isTextFile) ? `<div class="code-view" data-codeview="${esc(p.id)}"><p class="muted small">Loading the code...</p></div>` : ''}
-            <div class="grid-2" style="margin-top:12px;align-items:end">
-              <label class="field" style="margin:0"><span>Mark (out of ${a.maxMarks})</span><input type="number" data-mark min="0" max="${a.maxMarks}" step="0.5" value="${f ? f.mark : ''}" /></label>
-              <label class="field" style="margin:0"><span>Comment for the learner</span><textarea data-comment rows="2">${esc(f?.comment ?? '')}</textarea></label>
-            </div>
-            <div class="row" style="margin-top:8px"><button class="btn btn-primary" data-save type="button">${f ? 'Update mark' : 'Save mark'}</button><span data-saved class="small"></span></div>` : ''}
-        </div>`;
-      }).join('') : '<div class="card"><p style="margin:0">No learners in this class yet.</p></div>'}`;
+    const everyone = [...people, ...extra].sort((x, y) => x.name.localeCompare(y.name));
+    // Everyone who handed in, in name order; start at the first one still to mark. Learners who did not hand in are listed separately.
+    const queue = () => everyone.filter((p) => subFor(p.id));
+    const notIn = everyone.filter((p) => !subFor(p.id));
+    if (!queue().some((p) => p.id === current)) current = (queue().find((p) => !fbFor(p.id)) ?? queue()[0])?.id ?? '';
+
+    const markPanel = (p: { id: string }) => {
+      const f = fbFor(p.id);
+      const scoring = rubric
+        ? `<div class="rubric">${rubric.map((c, i) => `<div class="rubric-row"><div class="rubric-text">${esc(c.text)} <span class="muted small">(${c.max})</span></div>
+            ${scoreRowHTML(`c${i}`, c.max, f?.rubric?.[i] ?? null, c.text)}</div>`).join('')}
+            <div class="rubric-total">Total: <b data-total>${f ? f.mark : 0}</b> / ${a.maxMarks}</div></div>`
+        : `<label class="field" style="margin:0;max-width:220px"><span>Mark (out of ${a.maxMarks})</span><input type="number" data-mark min="0" max="${a.maxMarks}" step="0.5" value="${f ? f.mark : ''}" /></label>`;
+      return `<div class="mark-panel">${scoring}
+        <label class="field" style="margin:10px 0 0"><span>Comment for the learner</span><textarea data-comment rows="2">${esc(f?.comment ?? '')}</textarea></label>
+        ${quickCommentsHTML(!!rubric)}
+        <div class="row" style="margin-top:10px">
+          ${mode === 'one' ? `<button class="btn btn-primary" data-save="next" type="button">${f ? 'Update and next' : 'Save and next'}</button><button class="btn" data-save="stay" type="button">Save</button>`
+            : `<button class="btn btn-primary" data-save="stay" type="button">${f ? 'Update mark' : 'Save mark'}</button>`}
+          <span data-saved class="small"></span></div></div>`;
+    };
+
+    const card = (p: { id: string; name: string; className: string }) => {
+      const s = subFor(p.id)!;
+      const f = fbFor(p.id);
+      return `<div class="card" data-learner="${esc(p.id)}">
+        <div class="row">${avatarHTML(p.name, approvedPhotoOf(p.id), 32)}<b>${esc(p.name)}</b><span class="muted small">${esc(p.className)}</span><span class="spacer"></span>
+          <span class="pill ok">Submitted ${fmtDate(s.submittedAt)}</span>${s.late ? ' <span class="pill" style="background:var(--bad-soft);color:var(--bad)">Late</span>' : ''}${isOutside(a, learnerById(p.id) ?? p) ? ` ${outsidePill(p.className)}` : ''}
+          <span class="pill ok marked" ${f ? '' : 'hidden'}>${f ? `Marked ${f.mark} / ${f.maxMarks}` : ''}</span></div>
+        ${s.text ? `<div class="model" style="margin-top:10px;white-space:pre-wrap">${richText(s.text)}</div>` : ''}
+        ${s.text && looksLikePython(s.text) ? `<div class="row" style="margin-top:6px"><button class="btn btn-sm" data-runtext type="button">${icon('play', 16)} Run the typed answer as Python</button></div><div data-runbox="text"></div>` : ''}
+        ${s.files.length ? `<div class="row" style="margin-top:10px">${s.files.map((file, i) => `<button class="btn btn-sm" data-file="${i}" type="button">${icon('file', 18)} ${esc(file.name)}</button>`).join('')}</div>` : ''}
+        ${s.files.some(isTextFile) ? `<div class="code-view" data-codeview="${esc(p.id)}"><p class="muted small">Loading the code...</p></div>` : ''}
+        ${markPanel(p)}
+      </div>`;
+    };
+
+    const progressHTML = () => {
+      const q = queue(); const done = q.filter((p) => fbFor(p.id)).length;
+      return `<div><b>${done} of ${q.length}</b> marked<span class="muted"> · ${notIn.length} not handed in</span></div>
+        <div class="progress-bar" aria-hidden="true"><span style="width:${q.length ? Math.round((done / q.length) * 100) : 0}%"></span></div>`;
+    };
+    const draw = () => {
+      closeRunners();
+      const q = queue();
+      const pos = q.findIndex((p) => p.id === current);
+      const cur = q[pos];
+      host.innerHTML = `
+        <button class="btn btn-sm" data-back type="button">← All assignments</button>
+        <div class="page-head" style="margin-top:12px"><h2 style="margin:0">${esc(a.title)}</h2>
+          <span class="muted">${audienceCell(a, classes)} · ${esc(dueText(a))} · ${a.maxMarks} marks</span></div>
+        <details class="card"><summary><b>Instructions${rubric ? ' and marking scheme' : ''}</b></summary><p style="margin:8px 0 0">${richText(a.instructions) || '-'}</p></details>
+        <div class="mark-progress card"><div data-progress>${progressHTML()}</div>
+          <div class="row" style="margin-top:8px"><button class="btn btn-sm" data-mode type="button">${mode === 'one' ? 'Show everyone on one page' : 'Mark one at a time'}</button>
+            ${rubric ? '<span class="muted small">Tap a score for each line of the marking scheme: the total adds itself.</span>' : ''}</div>
+        </div>
+        ${!q.length ? '<div class="card"><p style="margin:0">Nobody has handed in yet.</p></div>'
+          : mode === 'one' ? `<div class="row mark-nav"><button class="btn btn-sm" data-go="-1" type="button" ${pos <= 0 ? 'disabled' : ''}>← Previous</button>
+              <span class="muted">Learner ${pos + 1} of ${q.length}</span>
+              <button class="btn btn-sm" data-go="1" type="button" ${pos >= q.length - 1 ? 'disabled' : ''}>Next →</button></div>${card(cur)}`
+          : q.map(card).join('')}
+        ${notIn.length ? `<details class="card"><summary><b>Not handed in (${notIn.length})</b></summary><p style="margin:8px 0 0">${notIn.map((p) => esc(p.name)).join(', ')}</p></details>` : ''}`;
+      loadCode();
+    };
 
     // Code and output files show inline, so the teacher can read them without downloading.
-    host.querySelectorAll<HTMLElement>('[data-codeview]').forEach(async (box) => {
+    const loadCode = () => host.querySelectorAll<HTMLElement>('[data-codeview]').forEach(async (box) => {
       const s = subFor(box.dataset.codeview!);
       if (!s) return;
       const parts = await Promise.all(s.files.map(async (f, i) => {
@@ -190,9 +237,27 @@ export async function mountTeacherAssignments(host: HTMLElement) {
       box.innerHTML = parts.join('');
     });
 
+    const totalOf = (cardEl: HTMLElement) => [...cardEl.querySelectorAll<HTMLElement>('[data-scorerow]')].reduce((s, r) => s + (readScore(r) ?? 0), 0);
+    const showTotal = (cardEl: HTMLElement) => { const t = cardEl.querySelector('[data-total]'); if (t) t.textContent = String(totalOf(cardEl)); };
+    host.oninput = (e) => { const row = handleScoreInput(e.target as HTMLElement); if (row) showTotal(row.closest<HTMLElement>('[data-learner]')!); };
+
     host.onclick = async (e) => {
       const t = e.target as HTMLElement;
-      if (t.closest('[data-back]')) { closeRunners(); host.onclick = listClick; renderList(); return; }
+      if (t.closest('[data-back]')) { closeRunners(); host.onclick = listClick; host.oninput = null; renderList(); return; }
+      if (t.closest('[data-mode]')) { mode = mode === 'one' ? 'all' : 'one'; try { localStorage.setItem(MODE_KEY, mode); } catch { /* ignore */ } draw(); return; }
+      const go = t.closest<HTMLElement>('[data-go]')?.dataset.go;
+      if (go) { const q = queue(); const i = q.findIndex((p) => p.id === current) + Number(go); if (q[i]) { current = q[i].id; draw(); window.scrollTo({ top: 0 }); } return; }
+      const scored = handleScoreClick(t);
+      if (scored) { showTotal(scored.closest<HTMLElement>('[data-learner]')!); return; }
+      if (handleQuickComment(t)) return;
+      if (t.closest('[data-qcrubric]') && rubric) {
+        const cardEl = t.closest<HTMLElement>('[data-learner]')!;
+        const scores = [...cardEl.querySelectorAll<HTMLElement>('[data-scorerow]')].map(readScore);
+        if (scores.some((x) => x === null)) { (cardEl.querySelector('[data-saved]') as HTMLElement).innerHTML = '<span class="mark-bad">Score every line first.</span>'; return; }
+        const box = cardEl.querySelector<HTMLTextAreaElement>('[data-comment]')!;
+        box.value = rubricComment(rubric, scores); box.focus();
+        return;
+      }
       // Run a learner's Python right here, in a copy the teacher can change.
       const hereBtn = t.closest<HTMLElement>('[data-runhere], [data-runtext]');
       if (hereBtn) {
@@ -227,35 +292,57 @@ export async function mountTeacherAssignments(host: HTMLElement) {
         } catch (ex) { toast((ex as Error).message); }
         return;
       }
-      const card = t.closest<HTMLElement>('[data-learner]');
-      if (!card) return;
-      const s = subFor(card.dataset.learner!);
+      const cardEl = t.closest<HTMLElement>('[data-learner]');
+      if (!cardEl) return;
+      const s = subFor(cardEl.dataset.learner!);
       const fileBtn = t.closest<HTMLElement>('[data-file]');
       if (fileBtn && s) {
         try { await openFile(s.files[Number(fileBtn.dataset.file)]); } catch (ex) { toast((ex as Error).message); }
         return;
       }
-      if (t.closest('[data-save]') && s) {
-        const mark = Number((card.querySelector('[data-mark]') as HTMLInputElement).value);
-        const out = card.querySelector('[data-saved]') as HTMLElement;
-        if (!(mark >= 0 && mark <= a.maxMarks)) { out.innerHTML = `<span class="mark-bad">Enter a mark from 0 to ${a.maxMarks}.</span>`; return; }
-        const fb: Feedback = {
-          assignmentId: a.id, learnerId: s.learnerId, mark, maxMarks: a.maxMarks,
-          comment: (card.querySelector('[data-comment]') as HTMLTextAreaElement).value.trim(), markedAt: Date.now(),
-        };
+      const saveBtn = t.closest<HTMLElement>('[data-save]');
+      if (saveBtn && s) {
+        const out = cardEl.querySelector('[data-saved]') as HTMLElement;
+        let mark: number; let scores: number[] | undefined;
+        if (rubric) {
+          const got = [...cardEl.querySelectorAll<HTMLElement>('[data-scorerow]')].map(readScore);
+          if (got.some((x) => x === null)) { out.innerHTML = '<span class="mark-bad">Tap a score for every line of the marking scheme.</span>'; return; }
+          scores = got as number[]; mark = scores.reduce((x, y) => x + y, 0);
+        } else {
+          mark = Number((cardEl.querySelector('[data-mark]') as HTMLInputElement).value);
+          if ((cardEl.querySelector('[data-mark]') as HTMLInputElement).value === '' || !(mark >= 0 && mark <= a.maxMarks)) { out.innerHTML = `<span class="mark-bad">Enter a mark from 0 to ${a.maxMarks}.</span>`; return; }
+        }
+        const comment = (cardEl.querySelector('[data-comment]') as HTMLTextAreaElement).value.trim();
+        const fb: Feedback = { assignmentId: a.id, learnerId: s.learnerId, mark, maxMarks: a.maxMarks, comment, markedAt: Date.now(), ...(scores ? { rubric: scores } : {}) };
+        saveBtn.setAttribute('disabled', '');
         try {
           await saveFeedback(fb);
+          rememberComment(comment);
           feedback = [...feedback.filter((x) => !(x.assignmentId === a.id && x.learnerId === s.learnerId)), fb];
           // Phone alert for this learner (if they turned alerts on).
           void import('../firebase/push').then((p) => p.sendAlert({ uids: [s.learnerId] }, {
             title: `Marked: ${a.title}`, body: `${mark} / ${a.maxMarks}${fb.comment ? `. ${fb.comment.slice(0, 120)}` : ''}`, url: `/assignments/${a.id}`, tag: `mark-${a.id}`,
           }));
+          if (mode === 'one' && saveBtn.dataset.save === 'next') {
+            // Next learner still to mark, after this one (then from the start).
+            const q = queue();
+            const i = q.findIndex((p) => p.id === s.learnerId);
+            const next = [...q.slice(i + 1), ...q.slice(0, i)].find((p) => !fbFor(p.id));
+            if (next) { current = next.id; draw(); window.scrollTo({ top: 0 }); toast(`Saved: ${s.learnerName}, ${mark} / ${a.maxMarks}.`); }
+            else { draw(); toast('All handed-in work is marked. Well done!'); }
+            return;
+          }
           out.innerHTML = '<span class="mark-ok">Saved ✓ The learner can now see it.</span>';
+          saveBtn.removeAttribute('disabled');
+          const pill = cardEl.querySelector<HTMLElement>('.pill.marked'); if (pill) { pill.hidden = false; pill.textContent = `Marked ${mark} / ${a.maxMarks}`; }
+          const prog = host.querySelector('[data-progress]'); if (prog) prog.innerHTML = progressHTML();
         } catch {
+          saveBtn.removeAttribute('disabled');
           out.innerHTML = '<span class="mark-bad">Could not save. Check your connection.</span>';
         }
       }
     };
+    draw();
   };
 
   const listClick = (e: MouseEvent) => {

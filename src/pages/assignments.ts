@@ -16,6 +16,15 @@ const MAX_FILES = 5;
 const ACCEPT = 'image/*,application/pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.py';
 
 export { richText } from '../lib/richText';
+import { parseRubric } from '../lib/rubric';
+
+/** The learner's mark for each line of the marking scheme, when the teacher marked with it. */
+function rubricBreakdown(a: Assignment, scores?: number[]): string {
+  const r = scores ? parseRubric(a.instructions, a.maxMarks) : null;
+  if (!r || !scores || r.length !== scores.length) return '';
+  return `<details style="margin-top:8px"><summary>See the mark for each part</summary><div class="table-wrap"><table class="data rubric-table"><tbody>
+    ${r.map((c, i) => `<tr><td class="left">${esc(c.text)}</td><td><b>${scores[i]}</b> / ${c.max}</td></tr>`).join('')}</tbody></table></div></details>`;
+}
 import { richText } from '../lib/richText';
 
 export function dueText(a: Assignment): string {
@@ -65,7 +74,7 @@ export async function assignmentPage(el: HTMLElement, params: Record<string, str
     <p class="muted" style="margin-top:-8px">${esc(dueText(a))}</p>
     ${outsideNotice(a, l, 'assignment')}
     ${fb ? feedbackHTML(fb.mark >= fb.maxMarks * 0.5 ? 'ok' : 'info', `Your teacher marked this: ${fb.mark} / ${fb.maxMarks}`,
-      fb.comment ? `<p style="margin:6px 0 0">${richText(fb.comment)}</p>` : '') : ''}
+      `${fb.comment ? `<p style="margin:6px 0 0">${richText(fb.comment)}</p>` : ''}${rubricBreakdown(a, fb.rubric)}`) : ''}
     <div class="card"><h2>Instructions</h2><p style="margin:0">${richText(a.instructions) || '<span class="muted">No instructions.</span>'}</p></div>
     <div class="card">
       <h2>Your work</h2>
