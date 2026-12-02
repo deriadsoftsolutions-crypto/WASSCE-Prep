@@ -80,7 +80,7 @@ export async function mountTeacherClasses(host: HTMLElement, onChange: () => voi
                 <button class="btn btn-sm" data-editc type="button">Rename or change year</button>
                 <button class="btn btn-sm" data-retire type="button">${c.retired ? 'Bring back' : 'Retire'}</button></div>
               ${m.length ? `<details style="margin-top:6px"><summary class="small">Learners in ${esc(c.name)}</summary>
-                <table class="data" data-nocards style="margin-top:8px"><tbody>${m.map((l) => `<tr data-lid="${esc(l.id)}"><td>${esc(l.name)}</td>
+                <table class="data" data-nocards style="margin-top:8px"><tbody>${m.map((l) => `<tr data-lid="${esc(l.id)}"><td><a class="learner-link" href="/teacher/learner/${encodeURIComponent(l.id)}">${esc(l.name)}</a></td>
                   <td style="width:1%;white-space:nowrap">${classSelect(classes, '', 'data-target aria-label="Move to"')} <button class="btn btn-sm" data-place type="button">Move</button></td></tr>`).join('')}</tbody></table></details>` : ''}
             </div>`;
           }).join('')}</div>`;

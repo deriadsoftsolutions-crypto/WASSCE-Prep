@@ -109,6 +109,7 @@ async function boot() {
   route('/portfolio/print/:uid', async (el, p) => (await import('./pages/portfolioPrint')).portfolioPrintPage(el, p), 'portfolio');
   // Teacher pages load only when opened, so learners never download them.
   route('/teacher', async (el) => (await import('./pages/teacher')).teacherPage(el), 'teacher');
+  route('/teacher/learner/:uid', async (el, p) => (await import('./pages/teacherLearner')).teacherLearnerPage(el, p), 'teacher');
   await loadLearner();
   updateChip();
   document.getElementById('learner-chip')!.addEventListener('click', () => { if (usingFirebase) navigate('/profile'); else void signOutOrSwitch(); });

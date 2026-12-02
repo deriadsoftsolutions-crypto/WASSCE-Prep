@@ -378,7 +378,7 @@ export async function mountTeacherTests(host: HTMLElement) {
           <tbody>${people.map((p) => {
             const at = attemptOf(p.id), st = startOf(p.id), r = resultOf(p.id);
             const status = at ? `Submitted ${fmtDate(at.submittedAt)}` : st ? (statusOf(a) === 'closed' ? 'Started, not submitted' : 'In progress') : 'Not started';
-            return `<tr><td class="left"><b>${esc(p.name)}</b><div class="muted small">${esc(p.className)}</div>${isOutside(a, learnerById(p.id) ?? p) ? outsidePill(p.className) : ''}</td>
+            return `<tr><td class="left"><b><a class="learner-link" href="/teacher/learner/${encodeURIComponent(p.id)}">${esc(p.name)}</a></b><div class="muted small">${esc(p.className)}</div>${isOutside(a, learnerById(p.id) ?? p) ? outsidePill(p.className) : ''}</td>
               <td class="small">${status}</td>
               <td>${at && at.startedAt ? fmtTime((at.submittedAt - at.startedAt) / 1000) : '-'}</td>
               <td>${at ? `${sum(autoFor(at))}` : '-'}</td>
@@ -399,7 +399,7 @@ export async function mountTeacherTests(host: HTMLElement) {
       const auto = autoFor(at);
       const box = host.querySelector('[data-detail]') as HTMLElement;
       box.innerHTML = `<div class="card" style="margin-top:16px" data-learner="${esc(learnerId)}">
-        <h3>${esc(at.learnerName)} <span class="muted small">${esc(at.className)}</span></h3>
+        <h3><a class="learner-link" href="/teacher/learner/${encodeURIComponent(learnerId)}">${esc(at.learnerName)}</a> <span class="muted small">${esc(at.className)}</span></h3>
         ${questions.map((q, i) => {
           const resp = at.responses[q.id] ?? null;
           const k = key[q.id] ?? {};

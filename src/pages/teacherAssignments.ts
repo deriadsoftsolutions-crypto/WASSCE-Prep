@@ -181,7 +181,7 @@ export async function mountTeacherAssignments(host: HTMLElement) {
       const s = subFor(p.id)!;
       const f = fbFor(p.id);
       return `<div class="card" data-learner="${esc(p.id)}">
-        <div class="row">${avatarHTML(p.name, approvedPhotoOf(p.id), 32)}<b>${esc(p.name)}</b><span class="muted small">${esc(p.className)}</span><span class="spacer"></span>
+        <div class="row">${avatarHTML(p.name, approvedPhotoOf(p.id), 32)}<b><a class="learner-link" href="/teacher/learner/${encodeURIComponent(p.id)}">${esc(p.name)}</a></b><span class="muted small">${esc(p.className)}</span><span class="spacer"></span>
           <span class="pill ok">Submitted ${fmtDate(s.submittedAt)}</span>${s.late ? ' <span class="pill" style="background:var(--bad-soft);color:var(--bad)">Late</span>' : ''}${isOutside(a, learnerById(p.id) ?? p) ? ` ${outsidePill(p.className)}` : ''}
           <span class="pill ok marked" ${f ? '' : 'hidden'}>${f ? `Marked ${f.mark} / ${f.maxMarks}` : ''}</span></div>
         ${s.text ? `<div class="model" style="margin-top:10px;white-space:pre-wrap">${richText(s.text)}</div>` : ''}

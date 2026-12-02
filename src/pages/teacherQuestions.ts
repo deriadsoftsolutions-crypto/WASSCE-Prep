@@ -33,7 +33,7 @@ export async function mountTeacherQuestions(host: HTMLElement, onChange?: () => 
     return `<div class="card qa ${q.status}" data-qid="${esc(q.id)}">
       <div class="row" style="flex-wrap:nowrap;align-items:flex-start">${avatarHTML(q.learnerName, null, 36)}
         <div style="flex:1;min-width:0">
-          <div class="row" style="justify-content:space-between"><b>${esc(q.learnerName)} <span class="muted small">${esc(q.className)}</span></b>
+          <div class="row" style="justify-content:space-between"><b><a class="learner-link" href="/teacher/learner/${encodeURIComponent(q.uid)}">${esc(q.learnerName)}</a> <span class="muted small">${esc(q.className)}</span></b>
             <span class="muted small">${q.lessonTitle ? `Lesson: ${esc(q.lessonTitle)}` : 'General question'} · ${esc(fmtDate(q.createdAt))}</span></div>
           <p class="qa-q">${esc(q.text)}</p>
           ${form ? `<form class="stack" data-answer>

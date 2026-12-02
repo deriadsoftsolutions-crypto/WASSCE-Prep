@@ -1053,3 +1053,14 @@ details > summary { min-height: var(--tap); padding: 10px 0; box-sizing: border-
 .mark-nav { justify-content: space-between; margin: 4px 0 10px; }
 .mark-panel { margin-top: 14px; padding-top: 12px; border-top: 2px solid var(--line); }
 .byq-answer { margin-top: 8px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius); white-space: pre-wrap; }
+
+/* ---------- Teacher: learner profile ---------- */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 20px; margin: 16px 0 0; }
+.facts dt { font-size: .85rem; color: var(--muted); font-weight: 700; }
+.facts dd { margin: 2px 0 0; }
+.stat span { display: block; }
+.plain-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.pin-box { display: grid; gap: 4px; padding: 12px; border: 2px dashed var(--primary); border-radius: var(--radius); background: var(--primary-soft); }
+.pin-box b { font: 700 2.2rem var(--font-num); letter-spacing: .2em; color: var(--primary); }
+a.learner-link { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+a.learner-link:hover { text-decoration-color: var(--primary); }
