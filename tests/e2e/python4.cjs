@@ -1,0 +1,65 @@
+const { chromium } = require('playwright');
+const BASE = 'http://127.0.0.1:8788';
+const FS = 'http://127.0.0.1:8080/v1/projects/roboticsclass-b0eaf/databases/(default)/documents';
+const owner = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
+let fails = 0;
+const check = (l, ok, x = '') => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', l, x); };
+(async () => {
+  await fetch('http://127.0.0.1:8080/emulator/v1/projects/roboticsclass-b0eaf/databases/(default)/documents', { method: 'DELETE' });
+  await fetch('http://127.0.0.1:9099/emulator/v1/projects/roboticsclass-b0eaf/accounts', { method: 'DELETE' });
+  await fetch(`${FS}/classes?documentId=3scia`, { method: 'POST', headers: owner, body: JSON.stringify({ fields: { name: { stringValue: '3 Sci A' }, year: { integerValue: 3 }, retired: { booleanValue: false }, createdAt: { integerValue: 1 } } }) });
+  const b = await chromium.launch(); const errs = [];
+  const mk = async (w, h) => { const c = await b.newContext({ viewport: { width: w, height: h } }); c.setDefaultTimeout(30000); const p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message)); return { c, p }; };
+  const T = await mk(1280, 900);
+  await T.p.goto(BASE + '/teacher'); await T.p.click('[data-mode=new]');
+  await T.p.fill('input[name=name]', 'Mr Addoh'); await T.p.fill('input[name=email]', 't@k.test'); await T.p.fill('input[name=password]', 'robotics2026');
+  await T.p.click('[data-submit]'); await T.p.waitForSelector('[data-uid]');
+  const tuid = await T.p.locator('[data-uid]').innerText();
+  await fetch(`${FS}/teachers?documentId=${tuid}`, { method: 'POST', headers: owner, body: '{"fields":{"name":{"stringValue":"x"}}}' });
+  await T.p.click('[data-act=recheck]');
+  await T.p.click('[data-tab=curriculum]'); await T.p.click('[data-seed]'); await T.p.waitForSelector('table.data');
+  await T.p.click('[data-year="3"]'); await T.p.click('[data-publishall]'); await T.p.click('.modal [data-a=yes]'); await T.p.waitForTimeout(1500);
+  const y3 = async () => { if (await T.p.locator('[data-ryear="3"]').count()) await T.p.click('[data-ryear="3"]'); };
+  await T.p.click('[data-tab=lessons]'); await T.p.click('[data-ready]'); await y3(); await T.p.waitForSelector('[data-addready="python-4"]');
+  const pick = await T.p.locator('[data-readycard]').innerText();
+  check('picker order: 3 before 4', pick.indexOf('Python for robots 3') < pick.indexOf('Python for robots 4'));
+  await T.p.click('[data-addready="python-4"]'); await T.p.waitForSelector('input[name=title]');
+  await T.p.check('input[name=published]'); await T.p.click('[data-save]'); await T.p.waitForSelector('table.data');
+  for (const [k, re, name] of [['python-4-check', /12 \(20 marks\)/, 'Python 4 check'], ['python-4-key-case', /3 \(25 marks\)/, 'line-following case study']]) {
+    await T.p.click('[data-tab=tests]'); await T.p.click('[data-ready]'); await y3(); await T.p.click(`[data-addready="${k}"]`); await T.p.waitForSelector('input[name=published]');
+    await T.p.check('input[name=published]'); await T.p.click('[data-save]'); await T.p.waitForSelector('table.data');
+    const row = await T.p.locator('tr', { hasText: name }).innerText(); check(k, re.test(row), row.replace(/\s+/g, ' '));
+  }
+  await T.p.click('[data-tab=assignments]'); await T.p.click('[data-ready]'); await y3(); await T.p.click('[data-addready="python-4-patrol"]'); await T.p.waitForSelector('input[name=published]');
+  check('practical 20 marks', (await T.p.inputValue('input[name=marks]')) === '20');
+  await T.p.check('input[name=published]'); await T.p.click('button[type=submit]'); await T.p.waitForTimeout(1500);
+  // Learner on a phone
+  const L = await mk(390, 844);
+  await L.p.goto(BASE); await L.p.waitForSelector('.modal select[name=cls]'); await L.p.click('.modal [data-mode=new]');
+  await L.p.fill('.modal input[name=name]', 'Esi Owusu'); await L.p.selectOption('.modal select[name=cls]', '3scia');
+  await L.p.fill('.modal input[name=pin]', '135790'); await L.p.fill('.modal input[name=pin2]', '135790');
+  await L.p.click('.modal [data-submit]'); await L.p.waitForSelector('#learner-chip:not([hidden])');
+  await L.p.goto(BASE + '/learn/u3-3-2'); await L.p.click('text=Python for robots 4'); await L.p.waitForSelector('.lesson');
+  const nt = await L.p.locator('.lesson table.md-table').count(); check('5 tables', nt === 5, nt);
+  const nc = await L.p.locator('.lesson-code').count(); check('13 code boxes', nc === 13, nc);
+  const nq = await L.p.locator('[data-check]').count(); check('6 quick checks', nq === 6, nq);
+  const fig = L.p.locator('.lesson-fig img'); await fig.scrollIntoViewIfNeeded(); await L.p.waitForTimeout(800);
+  check('figure 5.10 loads', (await fig.evaluate((im) => im.naturalWidth)) > 500);
+  const sw = await L.p.evaluate(() => document.documentElement.scrollWidth); check('no sideways page scroll', sw <= 390, sw);
+  await L.p.click('a.btn:has-text("View the slides")'); await L.p.waitForSelector('[data-slide]');
+  await L.p.waitForFunction(() => document.querySelector('[data-slide]').naturalWidth === 1600);
+  check('slides in viewer', (await L.p.locator('[data-count]').innerText()) === '1 / 38');
+  await L.p.goto(BASE + '/python?example=lab-monitor'); await L.p.waitForSelector('[data-status]:has-text("ready")', { timeout: 90000 });
+  check('4 example groups', (await L.p.locator('select[data-example] optgroup').count()) === 4);
+  check('lab monitor skeleton + input', /Activity 5\.12/.test(await L.p.inputValue('[data-code]')) && (await L.p.inputValue('[data-stdin]')) === '28\n35\n24');
+  await L.p.fill('[data-code]', require('fs').readFileSync('/home/user/WASSCE-Prep/teaching/python-4/answers/20_lab_monitor.py', 'utf8'));
+  await L.p.click('[data-run]'); await L.p.waitForSelector('[data-status]:has-text("Finished")');
+  const out = await L.p.locator('[data-out]').innerText();
+  check('lab monitor runs', /Warning: High temperature/.test(out) && /Scan 4 skipped/.test(out) && /finished/.test(out), out.slice(-120));
+  // Take the test (auto-marked part)
+  await L.p.goto(BASE + '/assignments'); await L.p.waitForTimeout(2500);
+  const at = await L.p.locator('main').innerText();
+  check('learner sees the test, case study and practical', /Python 4 check/.test(at) && /line-following case study/.test(at) && /warehouse patrol robot/.test(at));
+  check('no page errors', errs.length === 0, errs.join(' | '));
+  console.log(fails ? fails + ' FAILED' : 'ALL OK'); await b.close(); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error('TEST FAILED', e.message); process.exit(1); });

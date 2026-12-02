@@ -16,6 +16,8 @@ interface Py {
 
 let py: Py | null = null;
 let loading: Promise<Py> | null = null;
+/** More printed lines than this ends the program (an infinite loop, usually). */
+const MAX_LINES = 2100;
 const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
 
 async function load(): Promise<Py> {
@@ -47,7 +49,14 @@ self.onmessage = async (e: MessageEvent<Msg | { type: 'load' }>) => {
     const inputs = stdin.split('\n');
     if (inputs.length && inputs[inputs.length - 1] === '') inputs.pop();
     const dec = new TextDecoder();
-    p.setStdout({ write: (buf) => { post({ type: 'out', text: dec.decode(buf, { stream: true }) }); return buf.length; } });
+    // Stop a runaway loop quickly: the page shows at most 2000 lines, so end the program soon after that.
+    let lines = 0;
+    p.setStdout({ write: (buf) => {
+      const text = dec.decode(buf, { stream: true });
+      lines += (text.match(/\n/g) ?? []).length;
+      if (lines > MAX_LINES) throw new Error('too much output');
+      post({ type: 'out', text }); return buf.length;
+    } });
     p.setStderr({ write: (buf) => { post({ type: 'err', text: dec.decode(buf, { stream: true }) }); return buf.length; } });
     p.setStdin({ stdin: () => { const v = inputs.shift(); if (v === undefined) return undefined; post({ type: 'echo', text: `${v}\n` }); return v; } });
     const ns = p.toPy({});

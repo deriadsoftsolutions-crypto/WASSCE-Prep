@@ -1,0 +1,32 @@
+const { chromium } = require('playwright');
+const BASE = 'http://127.0.0.1:8788';
+let fails = 0; const check = (l, ok, x = '') => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', l, x); };
+(async () => {
+  const b = await chromium.launch(); const p = await (await b.newContext()).newPage(); p.setDefaultTimeout(90000);
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  const runCode = async (code, stdin = '', wait = 'Finished|error|Stopped') => {
+    await p.fill('[data-code]', code); await p.evaluate((v) => { const t = document.querySelector('[data-stdin]'); t.value = v; }, stdin);
+    await p.click('[data-run]');
+    await p.waitForFunction((w) => new RegExp(w).test(document.querySelector('[data-status]').textContent + document.querySelector('[data-out]').textContent) && !document.querySelector('[data-run]').disabled, wait, { timeout: 90000 });
+    return p.locator('[data-out]').innerText();
+  };
+  await p.goto(BASE + '/python?example=emergency-stop'); await p.waitForTimeout(1500); await p.evaluate(() => document.querySelectorAll('.modal-back').forEach((m) => m.remove()));
+  check('example stdin filled', (await p.inputValue('[data-stdin]')).includes('stop'));
+  await p.waitForFunction(() => /ready/.test(document.querySelector('[data-status]').textContent), null, { timeout: 90000 });
+  const fs = require('fs'); const A = '/home/user/WASSCE-Prep/teaching/python-4/answers/';
+  let o = await runCode(fs.readFileSync(A + '19_emergency_stop.py', 'utf8'), 'go\nleft\nstop');
+  check('5.11 with file write', /Commands received before stopping: 2/.test(o) && /Awaiting next mission/.test(o), o.slice(-200));
+  const t0 = Date.now(); o = await runCode(fs.readFileSync(A + '18_scanning_routine.py', 'utf8'));
+  check('5.10 with time.sleep (about 3 s)', /scan 5/.test(o) && Date.now() - t0 > 2500, Date.now() - t0);
+  o = await runCode(fs.readFileSync(A + '20_lab_monitor.py', 'utf8'), '28\nE');
+  check('5.12 emergency', /EMERGENCY STOP/.test(o) && /finished/.test(o));
+  const t1 = Date.now(); o = await runCode('counter = 0\nwhile counter < 5:\n    print("Counting:", counter)\n', '', '2000 lines'); console.log('stopped after ms', Date.now() - t1);
+  check('infinite print loop is stopped', /2000 lines/.test(o), o.slice(-150));
+  await p.fill('[data-code]', 'while True:\n    pass\n'); await p.click('[data-run]'); await p.waitForTimeout(3000);
+  await p.click('[data-stop]'); await p.waitForTimeout(500);
+  check('silent infinite loop: Stop works', /Stopped/.test(await p.locator('[data-out]').innerText()));
+  o = await runCode('for i in range(3):\n    print(i)\n');
+  check('runs again after stop', /0\n1\n2/.test(o), o);
+  check('no page errors', !errs.length, errs.join('|'));
+  console.log(fails ? fails + ' FAILED' : 'ALL OK'); await b.close();
+})();

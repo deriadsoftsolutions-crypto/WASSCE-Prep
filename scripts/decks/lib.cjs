@@ -43,7 +43,13 @@ function visualLines(text, widthIn, fontSize) {
   return text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
 }
 /** Largest font size (from start down to 11 pt) at which the text fits the box height; returns [size, heightNeeded]. */
-function fitMono(text, widthIn, maxH, start, lineH = 1.25) {
+function fitMono(text, widthIn, maxH, start, lineH = 1.32) {
+  // Prefer a size at which no code line wraps (a wrapped line of code is easy to misread).
+  const real = text.split('\n').length;
+  for (let fs = start; fs >= 11; fs--) {
+    const v = visualLines(text, widthIn, fs);
+    if (v === real && v * fs * lineH / 72 <= maxH) return [fs, v * fs * lineH / 72];
+  }
   for (let fs = start; fs >= 11; fs--) {
     const h = visualLines(text, widthIn, fs) * fs * lineH / 72;
     if (h <= maxH) return [fs, h];

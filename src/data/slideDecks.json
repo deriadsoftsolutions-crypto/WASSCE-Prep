@@ -23,5 +23,10 @@
     "dir": "/teaching/society-2/slides",
     "count": 43,
     "title": "Robots and society 2 slides: careers in robotics"
+  },
+  "/teaching/python-4/Python-4-Loops.pptx": {
+    "dir": "/teaching/python-4/slides",
+    "count": 38,
+    "title": "Python 4 slides: repeating actions with loops"
   }
 }

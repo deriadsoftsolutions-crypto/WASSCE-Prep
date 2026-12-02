@@ -24,8 +24,15 @@ import conditions from '../../teaching/python-3/vscode-files/10_conditions.py?ra
 import trafficLight from '../../teaching/python-3/vscode-files/11_traffic_light.py?raw';
 import nested from '../../teaching/python-3/vscode-files/12_nested.py?raw';
 import temperature from '../../teaching/python-3/vscode-files/13_temperature.py?raw';
+import whileLoops from '../../teaching/python-4/vscode-files/14_while_loops.py?raw';
+import forLoops from '../../teaching/python-4/vscode-files/15_for_loops.py?raw';
+import breakContinue from '../../teaching/python-4/vscode-files/16_break_continue.py?raw';
+import nestedLoops from '../../teaching/python-4/vscode-files/17_nested_loops.py?raw';
+import scanning from '../../teaching/python-4/vscode-files/18_scanning_routine.py?raw';
+import emergencyStop from '../../teaching/python-4/vscode-files/19_emergency_stop.py?raw';
+import labMonitor from '../../teaching/python-4/vscode-files/20_lab_monitor.py?raw';
 
-const EXAMPLES: { id: string; label: string; code: string; group: string }[] = [
+const EXAMPLES: { id: string; label: string; code: string; group: string; stdin?: string }[] = [
   { id: 'blank', label: 'Blank file', code: '', group: '' },
   { id: 'hello', label: 'Hello, robot', code: hello, group: 'Python 1: variables, data types, operations' },
   { id: 'variables', label: 'Variables', code: variables, group: 'Python 1: variables, data types, operations' },
@@ -41,6 +48,13 @@ const EXAMPLES: { id: string; label: string; code: string; group: string }[] = [
   { id: 'traffic-light', label: 'if-elif-else: traffic light', code: trafficLight, group: 'Python 3: making decisions' },
   { id: 'nested', label: 'Nested decisions', code: nested, group: 'Python 3: making decisions' },
   { id: 'temperature', label: 'Temperature robot (Activity 5.9)', code: temperature, group: 'Python 3: making decisions' },
+  { id: 'while-loops', label: 'while loops', code: whileLoops, group: 'Python 4: loops' },
+  { id: 'for-loops', label: 'for loops and range()', code: forLoops, group: 'Python 4: loops' },
+  { id: 'break-continue', label: 'break and continue', code: breakContinue, group: 'Python 4: loops', stdin: 'forward\nturn left\nstop' },
+  { id: 'nested-loops', label: 'Nested loops', code: nestedLoops, group: 'Python 4: loops' },
+  { id: 'scanning', label: 'Scanning routine (Activity 5.10)', code: scanning, group: 'Python 4: loops' },
+  { id: 'emergency-stop', label: 'Emergency stop (Activity 5.11)', code: emergencyStop, group: 'Python 4: loops', stdin: 'forward\nturn left\nstop' },
+  { id: 'lab-monitor', label: 'Lab monitor (Activity 5.12)', code: labMonitor, group: 'Python 4: loops', stdin: '28\n35\n24' },
 ];
 /** Dropdown options, grouped by lesson. */
 const exampleOptions = () => [...new Set(EXAMPLES.map((x) => x.group))].map((g) => {
@@ -163,6 +177,10 @@ export function pythonPage(el: HTMLElement) {
     status.textContent = '';
   }
 
+  // An example that reads input() comes with sample answers in the Input box.
+  const wanted = !loaded ? EXAMPLES.find((x) => x.id === want) : undefined;
+  if (wanted?.stdin) { stdin.value = wanted.stdin; (stdin.closest('details') as HTMLDetailsElement).open = true; }
+
   ensure(); // start loading Python straight away
   runBtn.addEventListener('click', run);
   stopBtn.addEventListener('click', stop);
@@ -181,6 +199,7 @@ export function pythonPage(el: HTMLElement) {
     if (code.value.trim() && code.value !== ex.code && !confirm('Replace your code with this example?')) { s.value = ''; return; }
     code.value = ex.code;
     saveDraft(code.value);
+    if (ex.stdin) { stdin.value = ex.stdin; (stdin.closest('details') as HTMLDetailsElement).open = true; }
     s.value = '';
     code.focus();
   });
