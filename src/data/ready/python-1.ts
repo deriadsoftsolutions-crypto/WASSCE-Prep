@@ -13,6 +13,7 @@ export const lesson: ReadyLesson = {
     materials: [
       { unitId: 'u3-3-2', year: 3, title: 'Python 1 slides: variables, data types and operations', description: 'PowerPoint, 25 slides', kind: 'file', url: `${T}/Python-1-Variables-Data-Types-Operations.pptx`, fileName: 'Python-1-Variables-Data-Types-Operations.pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', size: 1125740, audience: 'learners', published: true },
       { unitId: 'u3-3-2', year: 3, title: 'Python 1 starter files for VS Code', description: 'Unzip, then File > Open Folder in VS Code', kind: 'file', url: `${T}/python-1-starter-files.zip`, fileName: 'python-1-starter-files.zip', mime: 'application/zip', size: 3096, audience: 'learners', published: true },
+      { unitId: 'u3-3-2', year: 3, title: 'Python practice workbook: variables, data types and operators', description: 'PDF, 205 practice questions to print or do on paper', kind: 'file', url: `${T}/python-1-practice-workbook.pdf`, fileName: 'python-1-practice-workbook.pdf', mime: 'application/pdf', audience: 'learners', published: true },
       { unitId: 'u3-3-2', year: 3, title: 'Python practice (runs in the browser)', description: 'Write and run Python with no install', kind: 'link', url: '/python', audience: 'learners', published: true },
     ],
     blocks: [
@@ -29,6 +30,7 @@ By the end you will be able to:
 **You need:** VS Code with the Python extension, or the Python practice page on this site. Book: Robotics for SHS Year 3, Section 5, pages 84 to 90.` },
       { type: 'link', label: 'Download the slides (PowerPoint)', url: `${T}/Python-1-Variables-Data-Types-Operations.pptx` },
       { type: 'link', label: 'Download the VS Code starter files (.zip)', url: `${T}/python-1-starter-files.zip` },
+      { type: 'link', label: 'Practice workbook: 205 questions on variables, data types and operators (PDF)', url: `${T}/python-1-practice-workbook.pdf` },
       { type: 'link', label: 'No VS Code? Open Python practice', url: '/python?example=hello' },
 
       { type: 'text', md: `## 1. From blocks to Python
