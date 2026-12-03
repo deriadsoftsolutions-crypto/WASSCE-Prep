@@ -28,8 +28,9 @@ for n, f in [('Serif', 'LiberationSerif-Regular'), ('Serif-Bold', 'LiberationSer
     pdfmetrics.registerFont(TTFont(n, F + f + '.ttf'))
 registerFontFamily('Serif', normal='Serif', bold='Serif-Bold', italic='Serif-Italic', boldItalic='Serif-BoldItalic')
 
-SCHOOL = 'KOASE STEM SENIOR HIGH SCHOOL'
-CAPTION = 'KOASE STEM SENIOR HIGH SCHOOL FINAL YEAR MOCK'
+SCHOOL = 'KOASE STEM SENIOR HIGH/TECHNICAL SCHOOL'
+CAPTION = f'{SCHOOL} FINAL YEAR MOCK'
+HEADING = f'{SCHOOL}<br/>FINAL YEAR MOCK'  # printed heading: the school, then the examination
 GREY = HexColor('#555555')
 W = A4[0] - 4.4 * cm
 
@@ -152,10 +153,10 @@ def candidate_block():
 
 
 def title_box(paper, kind, time):
-    t = Table([[Paragraph(CAPTION, ctitle)], [Spacer(1, 6)], [Paragraph('ROBOTICS', cbig)], [Paragraph(paper, csub)],
+    t = Table([[Paragraph(HEADING, ctitle)], [Spacer(1, 6)], [Paragraph('ROBOTICS', cbig)], [Paragraph(paper, csub)],
                [Paragraph(kind, csub)], [Paragraph(time, ParagraphStyle('tm', parent=centre, fontName='Serif-Italic', fontSize=13))]],
               colWidths=[W])
-    t.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), 1.6, black), ('INNERGRID', (0, 0), (-1, -1), 0, white),
+    t.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), 1.6, black),
                            ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 4)]))
     return t
 
@@ -208,7 +209,7 @@ def paper1():
 
 
 def answer_sheet():
-    s = [Paragraph(CAPTION, ctitle), Paragraph('ROBOTICS PAPER 1: OBJECTIVE TEST ANSWER SHEET', csub), Spacer(1, 10), candidate_block(), Spacer(1, 8),
+    s = [Paragraph(HEADING, ctitle), Paragraph('ROBOTICS PAPER 1: OBJECTIVE TEST ANSWER SHEET', csub), Spacer(1, 10), candidate_block(), Spacer(1, 8),
          Paragraph('Use HB or 2B pencil. Shade <b>one</b> answer space for each question, like this:', body), Bubbles('C', r=6), Spacer(1, 4),
          Paragraph('Erase completely any answer you wish to change. Do not make any other marks on this sheet.', body), Spacer(1, 10)]
     cols = []
@@ -335,7 +336,7 @@ def paper2():
 
 # ---------------------------------------------------------------- Marking scheme
 def marking_scheme():
-    s = [Paragraph(CAPTION, ctitle), Paragraph('ROBOTICS: MARKING SCHEME', csub),
+    s = [Paragraph(HEADING, ctitle), Paragraph('ROBOTICS: MARKING SCHEME', csub),
          Paragraph('<i>Confidential. For examiners only.</i>', centre), Spacer(1, 14),
          Paragraph('<b>PAPER 1: OBJECTIVE TEST</b> (40 marks, 1 mark each)', body), Spacer(1, 6)]
     rows = [[Paragraph(f'<b>{q["n"]}.</b>&nbsp;&nbsp;{q["answer"]}', body) for q in P1B[r::10]] for r in range(10)]
