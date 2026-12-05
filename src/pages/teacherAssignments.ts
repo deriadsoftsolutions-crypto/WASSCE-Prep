@@ -359,7 +359,9 @@ export async function mountTeacherAssignments(host: HTMLElement) {
     host.innerHTML = '<p class="muted">Loading the groups...</p>';
     const g = await import('../firebase/groups');
     const { mountGroupSpace } = await import('./groupSpace');
-    const [set, works] = await Promise.all([g.getGroupSet(a.groupSetId!).catch(() => null), g.groupWorkFor(a.id).catch(() => [])]);
+    const [set, works0, gallery0] = await Promise.all([g.getGroupSet(a.groupSetId!).catch(() => null), g.groupWorkFor(a.id).catch(() => []), g.galleryForTeacher(a.id).catch(() => [])]);
+    let works = works0; let gallery = gallery0;
+    const reloadShare = async () => { [works, gallery] = await Promise.all([g.groupWorkFor(a.id).catch(() => works), g.galleryForTeacher(a.id).catch(() => gallery)]); };
     if (!set) { host.innerHTML = '<button class="btn btn-sm" data-back type="button">← All assignments</button><p class="mark-bad">The groups for this assignment were deleted. Edit the assignment and choose groups again, or make it individual work.</p>'; host.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-back]')) { host.onclick = listClick; renderList(); } }; return; }
     const rubric = parseRubric(a.instructions, a.maxMarks);
     const gids = Object.keys(set.groups).sort((x, y) => set.groups[x].name.localeCompare(set.groups[y].name, undefined, { numeric: true }));
@@ -389,6 +391,7 @@ export async function mountTeacherAssignments(host: HTMLElement) {
         ${s?.files.length ? `<div class="row" style="margin-top:10px">${s.files.map((file, i) => `<button class="btn btn-sm" data-file="${i}" type="button">${icon('file', 18)} ${esc(file.name)}</button>`).join('')}</div>` : ''}
         ${s?.files.some(isTextFile) ? `<div class="code-view" data-codeview="${esc(s.learnerId)}"><p class="muted small">Loading the code...</p></div>` : ''}
         <details class="group-space-wrap" style="margin-top:10px"><summary><b>Group notes, tasks and messages</b></summary><div data-gspace></div></details>
+        ${shareHTML(gid)}
         ${s ? `<div class="mark-panel">${scoring}
           <details style="margin-top:10px" ${grp.members.some((uid) => fbOf(uid)?.adjust) ? 'open' : ''}><summary><b>Adjust a learner's mark</b> <span class="muted small">(optional: for someone who did more or less)</span></summary>
             <div class="table-wrap"><table class="data adjust-table" data-nocards><tbody>${grp.members.map((uid) => `<tr data-member="${esc(uid)}"><td class="left">${esc(grp.names[uid] ?? '')}</td>
@@ -401,9 +404,23 @@ export async function mountTeacherAssignments(host: HTMLElement) {
       </div>`;
     };
 
+    /** Class gallery: the group's request to share, and the teacher's decision. */
+    const shareHTML = (gid: string) => {
+      const w = works.find((x) => x.groupId === gid);
+      const entry = gallery.find((x) => x.groupId === gid);
+      const who = w?.share?.by && w.share.by !== 'teacher' ? (w.names[w.share.by] ?? '').split(' ')[0] : '';
+      const opens = entry?.visibleFrom ? (entry.visibleFrom > Date.now() ? `classmates see it from ${fmtDate(entry.visibleFrom)}` : 'classmates can see it now') : 'classmates see it once you mark it';
+      if (entry) return `<div class="share-row"><span class="pill ok">In the class gallery</span> <span class="muted small">${opens}</span><button class="btn btn-sm" data-unshare type="button">Remove from the gallery</button></div>`;
+      if (w?.share?.status === 'requested') return `<div class="share-row share-ask"><b>${esc(who || 'The group')} asked to share this with the class.</b>
+        <button class="btn btn-sm btn-primary" data-approve type="button">Approve for the gallery</button><button class="btn btn-sm" data-decline type="button">Decline</button></div>`;
+      if (w?.share?.status === 'declined') return '<div class="share-row"><span class="muted small">You declined sharing this in the gallery. The group can ask again.</span></div>';
+      return '';
+    };
+
     const draw = () => {
       stopAll(); closeRunners();
       const handed = gids.filter((gid) => subOf(gid));
+      const asks = gids.filter((gid) => works.find((x) => x.groupId === gid)?.share?.status === 'requested').length;
       const done = handed.filter(marked).length;
       const pos = gids.indexOf(current);
       host.innerHTML = `
@@ -413,7 +430,8 @@ export async function mountTeacherAssignments(host: HTMLElement) {
         <details class="card"><summary><b>Instructions${rubric ? ' and marking scheme' : ''}</b></summary><p style="margin:8px 0 0">${richText(a.instructions) || '-'}</p></details>
         <div class="mark-progress card"><div><b>${done} of ${handed.length}</b> groups marked<span class="muted"> · ${gids.length - handed.length} not handed in</span></div>
           <div class="progress-bar" aria-hidden="true"><span style="width:${handed.length ? Math.round((done / handed.length) * 100) : 0}%"></span></div>
-          <p class="muted small" style="margin:8px 0 0">One mark for the group goes to every member. Use "Adjust a learner's mark" to give someone more or fewer marks, with a note only they see.</p></div>
+          <p class="muted small" style="margin:8px 0 0">One mark for the group goes to every member. Use "Adjust a learner's mark" to give someone more or fewer marks, with a note only they see.</p>
+          ${asks ? `<p style="margin:8px 0 0"><span class="pill accent">${asks} share request${asks === 1 ? '' : 's'}</span> groups asking to put their work in the class gallery.</p>` : ''}</div>
         <div class="row mark-nav"><button class="btn btn-sm" data-go="-1" type="button" ${pos <= 0 ? 'disabled' : ''}>← Previous</button>
           <span class="muted">Group ${pos + 1} of ${gids.length}</span>
           <button class="btn btn-sm" data-go="1" type="button" ${pos >= gids.length - 1 ? 'disabled' : ''}>Next →</button></div>
@@ -459,6 +477,18 @@ export async function mountTeacherAssignments(host: HTMLElement) {
       }
       const fileBtn = t.closest<HTMLElement>('[data-file]');
       if (fileBtn && s) { try { await openFile(s.files[Number(fileBtn.dataset.file)]); } catch (ex) { toast((ex as Error).message); } return; }
+      if (t.closest('[data-approve]') && s) {
+        try { await g.approveShare(a, set, gid, s, marked(gid)); await reloadShare(); draw(); toast(`${grp.name}'s work is in the class gallery.`); }
+        catch { toast('Could not approve. Check your connection, and that the latest rules are published.'); }
+        return;
+      }
+      if (t.closest('[data-decline]') || t.closest('[data-unshare]')) {
+        const removing = !!t.closest('[data-unshare]');
+        if (removing && !(await confirmDialog(`Remove ${grp.name}'s work from the class gallery?`, 'Remove'))) return;
+        try { await g.declineShare(a, gid); await reloadShare(); draw(); toast(removing ? 'Removed from the gallery.' : 'Declined. The group can improve it and ask again.'); }
+        catch { toast('Could not save. Check your connection.'); }
+        return;
+      }
       const saveBtn = t.closest<HTMLElement>('[data-gsave]');
       if (!saveBtn || !s) return;
       const out = cardEl.querySelector('[data-saved]') as HTMLElement;
@@ -483,6 +513,8 @@ export async function mountTeacherAssignments(host: HTMLElement) {
       saveBtn.setAttribute('disabled', '');
       try {
         await Promise.all(fbs.map((f) => saveFeedback(f)));
+        // Its gallery copy (if shared) shows the marked version, and opens to the class now if it was waiting for the mark.
+        void g.refreshGallery(a, gid, s).then(reloadShare).catch(() => {});
         rememberComment(comment);
         feedback = [...feedback.filter((x) => !(x.assignmentId === a.id && grp.members.includes(x.learnerId))), ...fbs];
         void import('../firebase/push').then((p) => p.sendAlert({ uids: grp.members }, { title: `Marked: ${a.title}`, body: `Group mark ${groupMark} / ${a.maxMarks}`, url: `/assignments/${a.id}`, tag: `mark-${a.id}` }));

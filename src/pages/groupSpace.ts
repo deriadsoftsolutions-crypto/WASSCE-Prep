@@ -6,7 +6,7 @@ import { esc, fmtDate } from '../lib/dom';
 import { toast } from '../lib/ui';
 import { avatarHTML } from '../lib/avatar';
 import {
-  ROLES, deleteMessage, saveNotes, saveTasks, sendMessage, watchGroupWork, watchMessages, type GroupWork, type Message, type Task,
+  ROLES, deleteMessage, requestShare, saveNotes, saveTasks, sendMessage, watchGroupWork, watchMessages, type GroupWork, type Message, type Task,
 } from '../firebase/groups';
 
 const first = (n: string) => (n || '').split(' ')[0];
@@ -25,13 +25,14 @@ export function groupHeaderHTML(w: GroupWork, meId: string): string {
  * Tasks, notes and messages. `me` null = the teacher reading (messages can still be removed).
  * Returns a function that stops listening.
  */
-export function mountGroupSpace(host: HTMLElement, start: GroupWork, me: { id: string; name: string } | null, opts: { locked?: boolean; teacher?: boolean } = {}): () => void {
+export function mountGroupSpace(host: HTMLElement, start: GroupWork, me: { id: string; name: string } | null, opts: { locked?: boolean; teacher?: boolean; handedIn?: boolean; dueAt?: number | null } = {}): () => void {
   let w = start;
   let msgs: Message[] = [];
   let notesDirty = false;
   const readOnly = !me || !!opts.locked;
   host.innerHTML = `
     <div class="group-space">
+      ${me ? '<section class="card share-box" aria-labelledby="gs-share"><h2 id="gs-share">Share with the class</h2><div data-share></div></section>' : ''}
       <section class="card" aria-labelledby="gs-tasks"><h2 id="gs-tasks">Tasks and roles</h2><div data-tasks></div></section>
       <section class="card" aria-labelledby="gs-notes"><h2 id="gs-notes">Group notes</h2><div data-notes></div></section>
       <section class="card" aria-labelledby="gs-msgs"><h2 id="gs-msgs">Messages</h2><div data-msgs></div>
@@ -81,13 +82,26 @@ export function mountGroupSpace(host: HTMLElement, start: GroupWork, me: { id: s
     const list = msgsBox.querySelector('[data-msglist]') as HTMLElement | null;
     if (list && (nearBottom || msgs.length < 8)) list.scrollTop = list.scrollHeight;
   };
-  drawTasks(); drawNotes(); drawMsgs();
+  const shareBox = host.querySelector('[data-share]') as HTMLElement | null;
+  const opens = opts.dueAt ? `from ${fmtDate(opts.dueAt)}` : 'once your teacher has marked it';
+  const drawShare = () => {
+    if (!shareBox || !me) return;
+    const st = w.share?.status ?? 'none';
+    const who = w.share?.by && w.share.by !== 'teacher' ? first(w.names[w.share.by] ?? '') : '';
+    shareBox.innerHTML = !opts.handedIn ? '<p class="muted" style="margin:0">When your group has handed in, you can ask to share your work in the class gallery.</p>'
+      : st === 'approved' ? `<p class="mark-ok" style="margin:0">✓ Your teacher approved it. Your work is in the class gallery: classmates can see it ${opens}.</p>`
+      : st === 'requested' ? `<p style="margin:0">Waiting for your teacher to approve${who ? ` (asked by ${esc(who)})` : ''}.</p><button class="btn btn-sm" data-share="off" type="button" style="margin-top:8px">Take back the request</button>`
+      : `${st === 'declined' ? `<p class="muted" style="margin:0 0 8px">Your teacher did not add it to the gallery this time${w.share?.note ? `: ${esc(w.share.note)}` : '.'} You can improve it and ask again.</p>` : ''}
+         <p style="margin:0 0 8px">Proud of your work? Ask your teacher to put your group's hand-in in the class gallery. Classmates can see it ${opens}.</p>
+         <button class="btn btn-primary" data-share="on" type="button">Ask to share our work with the class</button>`;
+  };
+  drawTasks(); drawNotes(); drawMsgs(); drawShare();
 
   const stopWork = watchGroupWork(w.id, (next) => {
     if (!next) return;
     const notesChanged = next.notesAt !== w.notesAt;
     w = next;
-    drawTasks();
+    drawTasks(); drawShare();
     if (notesChanged) drawNotes(true);
   });
   const stopMsgs = watchMessages(w.id, (m) => { msgs = m; drawMsgs(); });
@@ -132,6 +146,13 @@ export function mountGroupSpace(host: HTMLElement, start: GroupWork, me: { id: s
       return;
     }
     if (t.closest('[data-loadnotes]')) { notesDirty = false; drawNotes(); return; }
+    const sh = t.closest<HTMLElement>('[data-share]');
+    if (sh && me && sh.tagName === 'BUTTON') {
+      (sh as HTMLButtonElement).disabled = true;
+      try { await requestShare(w.id, me.id, sh.dataset.share === 'on'); toast(sh.dataset.share === 'on' ? 'Asked. Your teacher will look at it.' : 'Request taken back.'); }
+      catch { toast('Could not send. Check your connection.'); (sh as HTMLButtonElement).disabled = false; }
+      return;
+    }
     const del = t.closest<HTMLElement>('[data-msg]');
     if (del && t.closest('[data-delmsg]')) { try { await deleteMessage(w.id, del.dataset.msg!); } catch { toast('Could not delete.'); } }
   });

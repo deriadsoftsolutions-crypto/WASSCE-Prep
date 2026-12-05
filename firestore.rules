@@ -240,7 +240,10 @@ service cloud.firestore {
             && request.resource.data.members == get(/databases/$(database)/documents/groupSets/$(request.resource.data.setId)).data.groups[request.resource.data.groupId].members);
       allow update: if isTeacher()
         || (signedIn() && request.auth.uid in resource.data.members
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notes', 'notesBy', 'notesAt', 'tasks', 'updatedAt']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notes', 'notesBy', 'notesAt', 'tasks', 'updatedAt', 'share'])
+            // members may only ask to share (or take it back); approving is the teacher's
+            && (!('share' in request.resource.data) || request.resource.data.share == resource.data.get('share', null)
+                || request.resource.data.share.status in ['requested', 'none']));
       allow delete: if isTeacher();
       match /messages/{mid} {
         allow read: if isTeacher() || (signedIn() && request.auth.uid in get(/databases/$(database)/documents/groupWork/$(wid)).data.members);
@@ -249,6 +252,16 @@ service cloud.firestore {
           && request.resource.data.text is string && request.resource.data.text.size() <= 1000;
         allow delete: if isTeacher() || (signedIn() && resource.data.uid == request.auth.uid);
       }
+    }
+
+    // The class gallery: a group's approved work. Classmates in the same class can read it from visibleFrom
+    // (the due date, or when it was marked); the group itself and teachers always. Only teachers write it.
+    match /gallery/{id} {
+      allow read: if isTeacher()
+        || (signedIn() && (request.auth.uid in resource.data.members
+            || (resource.data.visibleFrom != null && request.time >= resource.data.visibleFrom
+                && get(/databases/$(database)/documents/learners/$(request.auth.uid)).data.classId == resource.data.classId)));
+      allow write: if isTeacher();
     }
 
     match /catalog/{id} {

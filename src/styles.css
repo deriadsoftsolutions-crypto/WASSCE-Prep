@@ -1091,3 +1091,7 @@ a.learner-link:hover { text-decoration-color: var(--primary); }
 .group-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
 .adjust-table td { vertical-align: middle; }
 .adjust-table input[type=number] { width: 80px; }
+.share-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); }
+.share-ask { background: var(--accent-soft); }
+.gallery-item { padding: 12px 0; border-top: 1px solid var(--line); }
+.gallery-item:first-of-type { border-top: 0; }

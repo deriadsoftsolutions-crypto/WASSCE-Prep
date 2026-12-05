@@ -11,7 +11,7 @@
  * notifications, marking, portfolios and learner profiles treat it like any other hand-in. The rules let a
  * group member write a group-mate's hand-in for that assignment, until the teacher marks it.
  */
-import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, setDoc, Timestamp, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './app';
 import { forgetShared, getDoc, getDocs, shared } from './reads';
 import type { Assignment, Submission } from './assignments';
@@ -22,10 +22,22 @@ export interface GroupSet {
   groups: Record<string, Group>; createdAt: number; updatedAt: number;
 }
 export interface Task { id: string; text: string; role: string; assignee: string; done: boolean }
+/** Sharing with the class gallery: a member asks (requested), the teacher approves or declines. */
+export interface Share { status: 'none' | 'requested' | 'approved' | 'declined'; by: string; at: number; note?: string }
 export interface GroupWork {
   id: string; assignmentId: string; setId: string; groupId: string; groupName: string;
   members: string[]; names: Record<string, string>;
   notes: string; notesBy: string; notesAt: number; tasks: Task[]; updatedAt: number;
+  share?: Share;
+}
+/**
+ * A group's work in the class gallery: gallery/{aid}__{gid}, a copy of the hand-in the teacher approved.
+ * Classmates (same class) can read it from `visibleFrom` (the due date, or when the teacher marks it if there is
+ * no due date); the group's own members and teachers always can (firestore.rules).
+ */
+export interface GalleryEntry {
+  id: string; assignmentId: string; groupId: string; groupName: string; classId: string; members: string[]; names: Record<string, string>;
+  text: string; files: Submission['files']; approvedAt: number; visibleFrom: number | null;
 }
 export interface Message { id: string; uid: string; name: string; text: string; at: number }
 
@@ -156,4 +168,70 @@ export async function groupSubmit(a: Assignment, set: GroupSet, gid: string, me:
     batch.set(doc(db, 'learners', uid, 'submissions', a.id), JSON.parse(JSON.stringify(s)));
   }
   await batch.commit();
+}
+
+/* ---------- Class gallery ---------- */
+
+/** Learner: ask the teacher to share the group's hand-in with the class (or take the request back). */
+export async function requestShare(id: string, by: string, on: boolean): Promise<void> {
+  await updateDoc(doc(db, 'groupWork', id), { share: { status: on ? 'requested' : 'none', by, at: Date.now() }, updatedAt: Date.now() });
+}
+
+const toMs = (v: unknown): number | null => (v instanceof Timestamp ? v.toMillis() : typeof v === 'number' ? v : null);
+const galleryFrom = (id: string, d: Record<string, unknown>): GalleryEntry => ({ ...(d as unknown as GalleryEntry), id, visibleFrom: toMs(d.visibleFrom) });
+
+/**
+ * Teacher: put a group's hand-in in the gallery (a copy, refreshed when the teacher marks).
+ * Visible to the class from the due date; with no due date, from when the work is marked (`marked`), or later.
+ */
+export async function approveShare(a: Assignment, set: GroupSet, gid: string, s: Submission, marked: boolean): Promise<void> {
+  forgetShared();
+  const g = set.groups[gid];
+  const from = a.dueAt ?? (marked ? Date.now() : null);
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'gallery', workId(a.id, gid)), JSON.parse(JSON.stringify({
+    assignmentId: a.id, groupId: gid, groupName: g.name, classId: set.classId, members: g.members, names: g.names,
+    text: s.text, files: s.files, approvedAt: Date.now(),
+  })));
+  batch.update(doc(db, 'gallery', workId(a.id, gid)), { visibleFrom: from === null ? null : Timestamp.fromMillis(from) });
+  batch.set(doc(db, 'groupWork', workId(a.id, gid)), { share: { status: 'approved', by: 'teacher', at: Date.now() } }, { merge: true });
+  await batch.commit();
+}
+
+export async function declineShare(a: Assignment, gid: string, note = ''): Promise<void> {
+  forgetShared();
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'gallery', workId(a.id, gid)));
+  batch.set(doc(db, 'groupWork', workId(a.id, gid)), { share: { status: 'declined', by: 'teacher', at: Date.now(), note } }, { merge: true });
+  await batch.commit();
+}
+
+/** Teacher marked a group: keep its gallery copy current, and open it to the class if it was waiting for the mark. */
+export async function refreshGallery(a: Assignment, gid: string, s: Submission): Promise<void> {
+  const ref = doc(db, 'gallery', workId(a.id, gid));
+  const cur = await getDoc(ref).catch(() => null);
+  if (!cur?.exists()) return;
+  const d = cur.data() as Record<string, unknown>;
+  await updateDoc(ref, { text: s.text, files: JSON.parse(JSON.stringify(s.files)), ...(d.visibleFrom == null ? { visibleFrom: Timestamp.fromMillis(Date.now()) } : {}) });
+}
+
+/** Teacher: every gallery entry for an assignment. */
+export async function galleryForTeacher(assignmentId: string): Promise<GalleryEntry[]> {
+  const snap = await getDocs(query(collection(db, 'gallery'), where('assignmentId', '==', assignmentId)));
+  return snap.docs.map((d) => galleryFrom(d.id, d.data()));
+}
+
+/**
+ * Learner: the class gallery for a group assignment. Each group's entry is asked for by its id (one read each);
+ * the rules return only what this learner may see (open to the class, or their own group's).
+ */
+export async function galleryForLearner(a: Assignment, set: GroupSet): Promise<GalleryEntry[]> {
+  const got = await Promise.all(Object.keys(set.groups).map((gid) => getDoc(doc(db, 'gallery', workId(a.id, gid))).then((s) => (s.exists() ? galleryFrom(s.id, s.data()) : null)).catch(() => null)));
+  return got.filter((x): x is GalleryEntry => !!x);
+}
+
+/** Teacher: groups waiting for approval to share (for the bell). */
+export async function shareRequests(): Promise<GroupWork[]> {
+  const snap = await getDocs(query(collection(db, 'groupWork'), where('share.status', '==', 'requested')));
+  return snap.docs.map((d) => ({ ...(d.data() as Omit<GroupWork, 'id'>), id: d.id }));
 }

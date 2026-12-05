@@ -230,11 +230,11 @@ export async function deleteFile(key: string): Promise<void> {
 }
 
 /** Open a stored file in a new tab (the request must carry the sign-in token, so we fetch it first). */
-/** `group`: a group-mate's file on a group assignment (the group's work id, firebase/groups.ts). */
-export async function openFile(f: SubmittedFile, download = false, group?: string): Promise<void> {
+/** `group`: a group-mate's file on a group assignment (the group's work id); `gallery`: a file in the class gallery. */
+export async function openFile(f: SubmittedFile, download = false, group?: string, gallery?: string): Promise<void> {
   const win = download ? null : window.open('', '_blank');
   try {
-    const res = await fetch(`/api/file?key=${encodeURIComponent(f.key)}${group ? `&group=${encodeURIComponent(group)}` : ''}`, { headers: { Authorization: `Bearer ${await token()}` } });
+    const res = await fetch(`/api/file?key=${encodeURIComponent(f.key)}${group ? `&group=${encodeURIComponent(group)}` : ''}${gallery ? `&gallery=${encodeURIComponent(gallery)}` : ''}`, { headers: { Authorization: `Bearer ${await token()}` } });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not open the file.');
     const url = URL.createObjectURL(await res.blob());
     if (win) win.location.href = url;

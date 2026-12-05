@@ -61,6 +61,7 @@ export async function teacherItems(): Promise<TeacherItem[]> {
     { title: 'Hand-ins waiting for a mark', body: 'Open Assignments, then Mark.', href: '/teacher#assignments', count: toMark, icon: 'clip' },
     { title: 'Test answers to check and release', body: 'Tests where you release results yourself.', href: '/teacher#tests', count: toRelease, icon: 'test' },
     { title: 'Photos and names to approve', body: 'Open Photos and names.', href: '/teacher#photos', count: waiting, icon: 'camera' },
+    { title: 'Group work asking to be shared', body: 'Groups want their work in the class gallery. Open the group assignment to approve.', href: '/teacher#assignments', count: (await import('../firebase/groups').then((g) => g.shareRequests()).catch(() => [])).length, icon: 'teacher' },
     { title: 'Questions waiting for an answer', body: 'Open Questions.', href: '/teacher#questions', count: (await import('../firebase/questions').then((q) => q.allQuestions()).catch(() => [])).filter((q) => q.status === 'open').length, icon: 'hint' },
     { title: 'Birthdays today', body: bdays.join(', '), href: '/notifications', count: bdays.length, icon: 'cake' },
     { title: 'Learners to place in a class', body: 'They typed their class before classes were fixed.', href: '/teacher#classes', count: toPlace, icon: 'teacher' },

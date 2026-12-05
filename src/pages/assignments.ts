@@ -110,8 +110,11 @@ export async function assignmentPage(el: HTMLElement, params: Record<string, str
       ${locked ? '' : `<div class="row" style="margin-top:16px"><button class="btn btn-primary btn-big" data-submit type="button">${grp ? (existing ? "Update our group's hand-in" : 'Hand in for my group') : existing ? 'Update my submission' : 'Submit'}</button></div>`}
       <div data-fb></div>
     </div>
-    ${grp ? '<div data-groupspace></div>' : ''}`;
-  const stopGroup = grp ? mountGroupSpace(el.querySelector('[data-groupspace]') as HTMLElement, grp.work, { id: l.id, name: l.name }, { locked: !!fb }) : null;
+    ${grp ? '<div data-groupspace></div>' : ''}
+    ${a.groupSetId ? '<section class="card" aria-labelledby="gallery-h"><h2 id="gallery-h">Class gallery</h2><div data-gallery><p class="muted" style="margin:0">Loading...</p></div></section>' : ''}`;
+  const stopGroup = grp ? mountGroupSpace(el.querySelector('[data-groupspace]') as HTMLElement, grp.work, { id: l.id, name: l.name }, { locked: !!fb, handedIn: !!existing, dueAt: a.dueAt }) : null;
+  const galleryBox = el.querySelector('[data-gallery]') as HTMLElement | null;
+  if (galleryBox && a.groupSetId) void drawGallery(galleryBox, a, grp?.gid ?? null);
 
   const filesHost = el.querySelector('[data-files]') as HTMLElement | null;
   const renderFiles = () => {
@@ -206,4 +209,29 @@ export async function assignmentPage(el: HTMLElement, params: Record<string, str
     }
   });
   return () => stopGroup?.();
+}
+
+/** The class gallery on a group assignment: groups' approved work, open to the class from the due date (or once marked). */
+async function drawGallery(box: HTMLElement, a: Assignment, myGid: string | null) {
+  const g = await import('../firebase/groups');
+  const set = await g.getGroupSet(a.groupSetId!).catch(() => null);
+  if (!set) { box.innerHTML = '<p class="muted" style="margin:0">No gallery for this work.</p>'; return; }
+  const entries = (await g.galleryForLearner(a, set).catch(() => [] as import('../firebase/groups').GalleryEntry[]))
+    .sort((x, y) => Number(y.groupId === myGid) - Number(x.groupId === myGid) || x.groupName.localeCompare(y.groupName, undefined, { numeric: true }));
+  const open = (e: import('../firebase/groups').GalleryEntry) => e.visibleFrom !== null && Date.now() >= e.visibleFrom;
+  const others = entries.filter((e) => e.groupId !== myGid);
+  const when = a.dueAt ? (Date.now() < a.dueAt ? `It opens to the class on ${fmtDate(a.dueAt)}, so nobody copies.` : '') : 'Work appears here once your teacher has marked it.';
+  box.innerHTML = `<p class="muted" style="margin-top:0">Groups' work your teacher has approved for the class to see. ${when}</p>
+    ${entries.length ? entries.map((e) => `<article class="gallery-item" data-entry="${esc(e.id)}">
+        <div class="row"><b>${esc(e.groupName)}</b>${e.groupId === myGid ? ' <span class="pill accent">Your group</span>' : ''}<span class="muted small">${e.members.map((m) => esc((e.names[m] ?? '').split(' ')[0])).join(', ')}</span>
+          ${e.groupId === myGid && !open(e) ? `<span class="pill">Classmates see it ${a.dueAt ? `from ${esc(fmtDate(a.dueAt))}` : 'after marking'}</span>` : ''}</div>
+        ${e.text ? `<div class="model" style="margin-top:8px;white-space:pre-wrap">${richText(e.text)}</div>` : ''}
+        ${e.files.length ? `<div class="row" style="margin-top:8px">${e.files.map((f, i) => `<button class="btn btn-sm" data-gfile="${i}" type="button">${icon('file', 18)} ${esc(f.name)}</button>`).join('')}</div>` : ''}
+      </article>`).join('') : `<p style="margin:0">${others.length ? '' : 'Nothing in the gallery yet.'}</p>`}`;
+  box.onclick = async (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-gfile]');
+    const e = entries.find((x) => x.id === b?.closest<HTMLElement>('[data-entry]')?.dataset.entry);
+    if (!b || !e) return;
+    try { await openFile(e.files[Number(b.dataset.gfile)], false, e.groupId === myGid ? e.id : undefined, e.id); } catch (err) { toast((err as Error).message); }
+  };
 }
