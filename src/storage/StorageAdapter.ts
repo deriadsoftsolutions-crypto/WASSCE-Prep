@@ -12,6 +12,8 @@ export interface StorageAdapter {
 
   /** All attempts, newest first, optionally filtered. */
   getAttempts(filter?: AttemptFilter): Promise<Attempt[]>;
+  /** Teacher: every learner's results as this device last saw them (no server wait), or null if none kept. */
+  getClassAttemptsKept?(): Promise<Attempt[] | null>;
 
   /** Summary of a learner's progress, computed from their attempts. */
   getProgress(learnerId: string): Promise<Progress>;

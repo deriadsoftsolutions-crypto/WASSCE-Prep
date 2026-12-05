@@ -8,7 +8,7 @@
  */
 import { deleteField, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from './app';
-import { getDoc } from './reads';
+import { getDoc, forgetShared } from './reads';
 import { monthDay } from '../lib/birthdays';
 
 export interface Details { name: string; signInName: string; pendingName: string; nameRejected: string; dob: string; shareBirthday: boolean; classId: string }
@@ -51,6 +51,7 @@ export interface NameRequest { uid: string; name: string; pendingName: string; c
 
 /** Teacher: approve a new name. The learner keeps signing in with the name they signed up with. */
 export async function approveName(r: NameRequest): Promise<void> {
+  forgetShared();
   await updateDoc(doc(db, 'learners', r.uid), { name: r.pendingName, signInName: r.signInName || r.name, pendingName: deleteField(), nameRejected: deleteField() });
   if (!r.classId) return;
   // Their entry in the class birthday list shows the new name too.
@@ -58,5 +59,6 @@ export async function approveName(r: NameRequest): Promise<void> {
   if (b?.[r.uid]) await setDoc(doc(db, 'birthdays', r.classId), { [r.uid]: { ...b[r.uid], name: r.pendingName } }, { merge: true });
 }
 export async function rejectName(uid: string, reason: string): Promise<void> {
+  forgetShared();
   await updateDoc(doc(db, 'learners', uid), { pendingName: deleteField(), nameRejected: reason.trim() || 'Please choose your real name.' });
 }

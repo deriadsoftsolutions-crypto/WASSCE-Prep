@@ -6,7 +6,7 @@
 import {
   collectionGroup, doc, setDoc,
 } from 'firebase/firestore';
-import { getDoc, getDocs } from './reads';
+import { getDoc, getDocs, shared, forgetShared } from './reads';
 import { db } from './app';
 import { cropBox } from '../lib/avatar';
 
@@ -31,6 +31,7 @@ export async function submitPhoto(uid: string, dataUrl: string): Promise<void> {
 }
 
 export async function approvePhoto(uid: string): Promise<void> {
+  forgetShared();
   const cur = await getPhoto(uid);
   if (!cur.pending) return;
   await setDoc(ref(uid), { ...cur, approved: cur.pending, approvedAt: Date.now(), pending: null, pendingAt: null, rejectedReason: null });
@@ -38,19 +39,21 @@ export async function approvePhoto(uid: string): Promise<void> {
 }
 
 export async function rejectPhoto(uid: string, reason: string): Promise<void> {
+  forgetShared();
   const cur = await getPhoto(uid);
   await setDoc(ref(uid), { ...cur, pending: null, pendingAt: null, rejectedReason: reason || 'Not approved.' });
 }
 
 /** Teacher: take down an approved photo. */
 export async function removePhoto(uid: string): Promise<void> {
+  forgetShared();
   const cur = await getPhoto(uid);
   await setDoc(ref(uid), { ...cur, approved: null, approvedAt: null });
   approvedCache.set(uid, null);
 }
 
 /** Teacher: every learner's photo record (for the approval list and the avatars in lists). */
-export async function allPhotos(): Promise<(PhotoDoc & { uid: string })[]> {
+async function allPhotosNow(): Promise<(PhotoDoc & { uid: string })[]> {
   const snap = await getDocs(collectionGroup(db, 'profile'));
   return snap.docs.filter((d) => d.id === 'photo').map((d) => {
     const uid = d.ref.path.split('/')[1];
@@ -78,3 +81,6 @@ export async function photoFromFile(file: File): Promise<string> {
   }
   throw new Error('That photo is too detailed. Try another one.');
 }
+
+/** Shared by everyone asking within a few seconds (firebase/reads.ts). */
+export const allPhotos = (): Promise<(PhotoDoc & { uid: string })[]> => shared('allPhotos', allPhotosNow);

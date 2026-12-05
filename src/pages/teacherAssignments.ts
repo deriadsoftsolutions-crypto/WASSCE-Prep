@@ -21,6 +21,7 @@ import { READY_ASSIGNMENTS } from '../data/ready';
 import { mountReadyPicker } from './readyPicker';
 import { avatarHTML } from '../lib/avatar';
 import { allPhotos, approvedPhotoOf } from '../firebase/profilePhoto';
+import { forgetShared } from '../firebase/reads';
 
 /** Teacher dashboard: Assignments tab. */
 export async function mountTeacherAssignments(host: HTMLElement) {
@@ -379,6 +380,7 @@ export async function mountTeacherAssignments(host: HTMLElement) {
     const open = t.closest<HTMLElement>('[data-open]')?.dataset.open;
     if (open) {
       // Fetch fresh: learners may have submitted since the list was opened.
+      forgetShared();
       host.innerHTML = '<p class="muted">Loading submissions...</p>';
       void load().then(() => renderMarking(assignments.find((x) => x.id === open)!));
     }

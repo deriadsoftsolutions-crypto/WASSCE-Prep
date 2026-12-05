@@ -1,10 +1,11 @@
 import topicsData from '../data/topics.json';
-import type { Attempt, Topic } from '../types';
+import type { Attempt, Progress, Topic } from '../types';
 import { CONFIG } from '../config';
 import { esc, fmtDate } from '../lib/dom';
 import { addRevealToggles, confirmDialog, downloadText, toast } from '../lib/ui';
 import { getSettings, saveSettings } from '../lib/settings';
 import { storage, usingFirebase } from '../storage';
+import { computeProgress } from '../storage/progress';
 import { learner, refreshLearner } from '../lib/session';
 import * as acct from '../firebase/account';
 import { auth } from '../firebase/app';
@@ -188,16 +189,31 @@ async function classworkCounts() {
 
 async function renderOverview(el: HTMLElement) {
   const s = getSettings();
-  const attempts = await storage.getAttempts();
+  // The classwork counts come first (small lists); the page draws with them and with the practice results this
+  // device kept from last time. Then every learner's practice results (the biggest download) are fetched and the
+  // page draws again. Fetching them together made the small lists wait behind the big one on the one connection.
+  const cwP = usingFirebase ? classworkCounts().catch(() => null) : Promise.resolve(null);
+  const kept = await (storage.getClassAttemptsKept?.() ?? Promise.resolve(null)).catch(() => null);
+  let attempts: Attempt[] | null = null;
+  let shown: { all: Attempt[]; rows: { id: string; name: string; cls: string; list: Attempt[]; prog: Progress }[] } = { all: [], rows: [] };
+  const cw = await cwP;
+  // With a kept copy on show, the fresh download waits 20 s, so a tab the teacher opens next is not queued behind it.
+  const attP = (kept ? new Promise((r) => setTimeout(r, 20_000)) : Promise.resolve())
+    .then(() => (el.isConnected ? storage.getAttempts() : null)).then((a) => { attempts = a; return a; });
+  const draw = async (attemptsNow: Attempt[] | null) => {
+  const attempts = attemptsNow ?? [];
+  const pending = attemptsNow === null;
   const learners = new Map<string, { name: string; cls: string; list: Attempt[] }>();
   for (const a of attempts) {
     const e = learners.get(a.learnerId) ?? { name: a.learnerName, cls: a.className, list: [] };
     e.list.push(a);
     learners.set(a.learnerId, e);
   }
-  const progs = await Promise.all([...learners.keys()].map((id) => storage.getProgress(id)));
+  // Each learner's progress from the list already here (no extra downloads).
+  const progs = [...learners.entries()].map(([id, e]) => computeProgress(id, e.list, topics));
   const rows = [...learners.entries()].map(([id, e], k) => ({ id, ...e, prog: progs[k] }))
     .sort((a, b) => a.cls.localeCompare(b.cls) || a.name.localeCompare(b.name));
+  shown = { all: attempts, rows };
 
   // Class picture: average topic score over learners who have done anything in that topic.
   const classAvg = topics.map((t) => {
@@ -207,7 +223,6 @@ async function renderOverview(el: HTMLElement) {
   const struggling = classAvg.filter((x) => x.avg !== null).sort((a, b) => a.avg! - b.avg!).slice(0, 3);
   let mc = 0, mt = 0;
   for (const r of rows) for (const t of topics) { mc += r.prog.topics[t.id].mcqCorrect; mt += r.prog.topics[t.id].mcqTotal; }
-  const cw = usingFirebase ? await classworkCounts().catch(() => null) : null;
   const openTest = cw?.open[0];
   const openTaken = openTest ? cw!.tdata.attempts.filter((a) => a.assessmentId === openTest.id).length : 0;
   const heatClass = (tp: { percent: number; items: object; mcqTotal: number }) =>
@@ -254,7 +269,7 @@ async function renderOverview(el: HTMLElement) {
         <h2 id="heat" style="margin:0">Topic scores by learner</h2>
         <span class="heat-key">0% <span style="background:var(--surface)"></span><span style="background:#FCEBB0"></span><span style="background:#F8D35C"></span><span style="background:#F5B700"></span> 100%</span>
       </div>
-      ${rows.length ? `<div class="table-wrap"><table class="heat">
+      ${pending ? '<p class="muted">Loading learner results...</p>' : rows.length ? `<div class="table-wrap"><table class="heat">
         <thead><tr><th class="left" scope="col">Learner</th>${topics.map((t) => `<th scope="col" title="${esc(t.title)}">T${t.id}</th>`).join('')}<th scope="col">Best mock</th></tr></thead>
         <tbody>${rows.map((r) => {
           const best = r.prog.mocks.reduce((m, x) => Math.max(m, x.score), -1);
@@ -284,6 +299,13 @@ async function renderOverview(el: HTMLElement) {
       <button class="btn btn-danger" data-act="clear" type="button">Delete ALL learner results${usingFirebase ? '' : ' on this tablet'}</button>
     </div>`;
 
+  };
+  await draw(attempts ?? kept);
+  if (attempts === null) {
+    const a = await attP;
+    const typing = el.contains(document.activeElement) && document.activeElement?.matches('input, textarea, select');
+    if (a && el.isConnected && !typing) await draw(a);
+  }
   el.onclick = async (e) => {
     const go = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]')?.dataset.goto;
     if (go) {
@@ -313,14 +335,14 @@ async function renderOverview(el: HTMLElement) {
     if (act === 'csv-all') {
       downloadText(`wassce-attempts-${stamp()}.csv`, csv([
         ['learner', 'class', 'type', 'item', 'question', 'topic', 'score', 'max', 'percent', 'duration_sec', 'date_time'],
-        ...attempts.map((a) => [a.learnerName, a.className, a.kind, a.itemId, typeof a.details?.n === 'number' ? `Q${a.details.n}` : '', a.topicId ?? '', a.score, a.max,
+        ...shown.all.map((a) => [a.learnerName, a.className, a.kind, a.itemId, typeof a.details?.n === 'number' ? `Q${a.details.n}` : '', a.topicId ?? '', a.score, a.max,
           a.max ? Math.round((a.score / a.max) * 100) : '', a.durationSec ?? '', new Date(a.timestamp).toISOString()]),
       ]));
     }
     if (act === 'csv-summary') {
       downloadText(`wassce-summary-${stamp()}.csv`, csv([
         ['learner', 'class', 'attempts', 'mocks_taken', 'best_mock', ...topics.map((t) => `T${t.id} ${t.short} (%)`)],
-        ...rows.map((r) => [r.name, r.cls, r.list.length, r.prog.mocks.length, r.prog.mocks.length ? Math.max(...r.prog.mocks.map((m) => m.score)) : '',
+        ...shown.rows.map((r) => [r.name, r.cls, r.list.length, r.prog.mocks.length, r.prog.mocks.length ? Math.max(...r.prog.mocks.map((m) => m.score)) : '',
           ...topics.map((t) => r.prog.topics[t.id].percent)]),
       ]));
     }
@@ -341,7 +363,8 @@ async function firebaseGate(el: HTMLElement) {
   await auth.authStateReady();
   const u = auth.currentUser;
   if (!u) return renderTeacherLogin(el);
-  if (await acct.isTeacher(true)) return renderDashboard(el);
+  // The remembered answer opens the dashboard at once (checked again in the background); "not a teacher" is always re-checked.
+  if ((await acct.isTeacher()) || (await acct.isTeacher(true))) return renderDashboard(el);
 
   const isLearner = (u.email ?? '').endsWith('@learners.wassce-prep.app');
   el.innerHTML = `

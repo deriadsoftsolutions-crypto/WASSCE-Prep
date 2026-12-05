@@ -132,6 +132,10 @@ export async function rebuildCatalog(): Promise<void> {
 
 /** Teacher page opened: make sure the catalog exists and is current (once per browser session). */
 export async function ensureCatalog() {
-  try { if (sessionStorage.getItem('wassce.catalog.checked')) return; sessionStorage.setItem('wassce.catalog.checked', '1'); } catch { /* ignore */ }
-  await rebuildCatalog().catch((e) => console.warn('Catalog not rebuilt', e));
+  // Each save already updates its own item (catalogPut), so a full rebuild is only a repair: at most every
+  // 12 hours, and only once the page is showing (it downloads every lesson, test and assignment).
+  const KEY = 'wassce.catalog.rebuiltAt';
+  try { if (Date.now() - Number(localStorage.getItem(KEY) ?? 0) < 12 * 3600_000) return; localStorage.setItem(KEY, String(Date.now())); } catch { /* ignore */ }
+  await new Promise((r) => setTimeout(r, 6000));
+  await rebuildCatalog().catch((e) => { console.warn('Catalog not rebuilt', e); try { localStorage.removeItem(KEY); } catch { /* ignore */ } });
 }

@@ -16,6 +16,7 @@ import paper1 from '../data/paper1.json';
 import topicsData from '../data/topics.json';
 import type { Paper1Question, Topic } from '../types';
 import { richText } from './assignments';
+import { forgetShared } from '../firebase/reads';
 import { handleScoreClick, handleScoreInput, readScore, scoreRowHTML } from '../lib/scoreButtons';
 import { handleQuickComment, quickCommentsHTML, rememberComment } from '../lib/quickComments';
 import { topicIcon } from '../lib/icons';
@@ -318,6 +319,7 @@ export async function mountTeacherTests(host: HTMLElement) {
     host.onclick = null;
     host.innerHTML = '<p class="muted">Loading results...</p>';
     // Always fetch fresh: learners may have submitted since the list was opened.
+    forgetShared();
     const [questions, keyOrNull] = await Promise.all([getQuestions(a.id), getKey(a.id), load()]);
     const key = keyOrNull ?? {};
     const attemptOf = (id: string) => data.attempts.find((x) => x.assessmentId === a.id && x.learnerId === id);

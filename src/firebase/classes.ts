@@ -8,7 +8,7 @@
 import {
   arrayUnion, deleteField, collection, doc, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore';
-import { getDoc, getDocs } from './reads';
+import { getDoc, getDocs, forgetShared } from './reads';
 import { db } from './app';
 import { classIdFor, sortClasses, type ClassInfo } from '../lib/audience';
 import type { LearnerInfo } from './assignments';
@@ -63,6 +63,7 @@ export async function addClass(name: string, year: 1 | 2 | 3): Promise<SchoolCla
  * and keep signing in as before.
  */
 export async function updateClass(c: SchoolClass, name: string, year: 1 | 2 | 3, learners: LearnerInfo[]): Promise<void> {
+  forgetShared();
   const clean = name.trim().replace(/\s+/g, ' ');
   if (!clean) throw new Error('Type a class name.');
   const all = await listClasses(true);
@@ -92,6 +93,7 @@ export const loginKeyOf = (l: Pick<LearnerInfo, 'loginKey' | 'classId' | 'classN
  * so the learner signs in by choosing their new class.
  */
 export async function moveLearner(l: LearnerInfo, c: SchoolClass): Promise<void> {
+  forgetShared();
   const loginKey = loginKeyOf(l);
   const batch = writeBatch(db);
   batch.update(doc(db, 'learners', l.id), {

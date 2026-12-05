@@ -141,6 +141,14 @@ export class FirebaseAdapter implements StorageAdapter {
     return list.filter((a) => matches(a, filter)).sort((a, b) => b.timestamp - a.timestamp);
   }
 
+  /** Teacher: every learner's attempts as last downloaded to this device (instant), or null. */
+  async getClassAttemptsKept(): Promise<Attempt[] | null> {
+    try {
+      const snap = await getDocsFromCache(collectionGroup(db, 'attempts'));
+      return snap.empty ? null : snap.docs.map((d) => ({ ...(d.data() as Attempt), id: d.id }));
+    } catch { return null; }
+  }
+
   /** Every learner's attempts (teacher only; the security rules refuse anyone else). */
   private async classAttempts(): Promise<Attempt[]> {
     if (this.classCache && Date.now() - this.classCache.at < 60_000) return this.classCache.list;

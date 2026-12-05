@@ -8,7 +8,7 @@
  */
 import { collection, collectionGroup, deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from './app';
-import { getDocs } from './reads';
+import { getDocs, shared, forgetShared } from './reads';
 import { catalogPut } from './catalog';
 import type { Faq } from '../lib/catalogBuild';
 
@@ -44,7 +44,7 @@ export async function withdrawQuestion(id: string): Promise<void> {
 }
 
 /* ---------- Teacher ---------- */
-export async function allQuestions(): Promise<LearnerQuestion[]> {
+async function allQuestionsNow(): Promise<LearnerQuestion[]> {
   const snap = await getDocs(collectionGroup(db, 'questions'));
   return snap.docs.map((d) => ({ ...(d.data() as LearnerQuestion), id: d.id })).sort((a, b) => b.createdAt - a.createdAt);
 }
@@ -60,6 +60,7 @@ const toFaq = (q: LearnerQuestion): Faq => ({
 
 /** Teacher: answer (or change the answer); share it with a class or a whole STEM year, or keep it private. */
 export async function answerQuestion(q: LearnerQuestion, answer: string, shareWith: string[] | null): Promise<LearnerQuestion> {
+  forgetShared();
   const now = Date.now();
   const next: LearnerQuestion = { ...q, answer: answer.trim(), status: 'answered', answeredAt: q.answeredAt ?? now, updatedAt: now, shared: !!shareWith, shareWith: shareWith ?? [] };
   await updateDoc(doc(db, 'learners', q.uid, 'questions', q.id), { answer: next.answer, status: 'answered', answeredAt: next.answeredAt, updatedAt: now, shared: next.shared, shareWith: next.shareWith });
@@ -68,6 +69,10 @@ export async function answerQuestion(q: LearnerQuestion, answer: string, shareWi
 }
 
 export async function deleteQuestion(q: LearnerQuestion): Promise<void> {
+  forgetShared();
   await deleteDoc(doc(db, 'learners', q.uid, 'questions', q.id));
   if (q.shared) await catalogPut('faq', q.id, null);
 }
+
+/** Shared by everyone asking within a few seconds (firebase/reads.ts). */
+export const allQuestions = (): Promise<LearnerQuestion[]> => shared('allQuestions', allQuestionsNow);

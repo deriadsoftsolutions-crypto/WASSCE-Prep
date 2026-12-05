@@ -15,7 +15,7 @@
 import {
   collection, collectionGroup, doc, serverTimestamp, setDoc, Timestamp, writeBatch,
 } from 'firebase/firestore';
-import { getDoc, getDocs } from './reads';
+import { getDoc, getDocs, shared, forgetShared } from './reads';
 import { auth, db } from './app';
 import { catalogPut, getCatalog } from './catalog';
 import { splitForMe, type Me } from '../lib/audience';
@@ -144,7 +144,7 @@ export function statusOf(a: Assessment, now = Date.now()): Status {
 
 /* ---------- Teacher ---------- */
 
-export async function listAssessments(): Promise<Assessment[]> {
+async function listAssessmentsNow(): Promise<Assessment[]> {
   const snap = await getDocs(collection(db, 'assessments'));
   return snap.docs.map((d) => fromDoc(d.id, d.data())).sort((a, b) => b.createdAt - a.createdAt);
 }
@@ -174,6 +174,7 @@ export async function saveAssessment(
   questions: Question[],
   key: Record<string, KeyEntry>,
 ): Promise<string> {
+  forgetShared();
   const ref = a.id ? doc(db, 'assessments', a.id) : doc(collection(db, 'assessments'));
   const createdAt = a.createdAt ?? Date.now();
   const batch = writeBatch(db);
@@ -198,6 +199,7 @@ export async function saveAssessment(
 }
 
 export async function deleteAssessment(id: string) {
+  forgetShared();
   const batch = writeBatch(db);
   batch.delete(doc(db, 'assessments', id, 'content', 'questions'));
   batch.delete(doc(db, 'assessments', id, 'content', 'key'));
@@ -206,7 +208,7 @@ export async function deleteAssessment(id: string) {
   await catalogPut('tests', id, null);
 }
 
-export async function allAttempts(): Promise<{ starts: { learnerId: string; assessmentId: string; startedAt: number }[]; attempts: Attempt[]; results: Result[] }> {
+async function allAttemptsNow(): Promise<{ starts: { learnerId: string; assessmentId: string; startedAt: number }[]; attempts: Attempt[]; results: Result[] }> {
   const [s, a, r] = await Promise.all([
     getDocs(collectionGroup(db, 'assessmentStarts')), getDocs(collectionGroup(db, 'assessmentAttempts')), getDocs(collectionGroup(db, 'assessmentResults')),
   ]);
@@ -218,11 +220,13 @@ export async function allAttempts(): Promise<{ starts: { learnerId: string; asse
 }
 
 export async function releaseResult(r: Result) {
+  forgetShared();
   await setDoc(doc(db, 'learners', r.learnerId, 'assessmentResults', r.assessmentId), r);
 }
 
 /** Let a learner take the test again (removes their start, answers and result). */
 export async function allowRetake(learnerId: string, assessmentId: string) {
+  forgetShared();
   const batch = writeBatch(db);
   for (const c of ['assessmentStarts', 'assessmentAttempts', 'assessmentResults']) batch.delete(doc(db, 'learners', learnerId, c, assessmentId));
   await batch.commit();
@@ -280,3 +284,9 @@ export async function submitAttempt(a: { assessmentId: string; learnerName: stri
   });
 }
 
+
+/** Shared by everyone asking within a few seconds (firebase/reads.ts). */
+export const allAttempts = (): Promise<{ starts: { learnerId: string; assessmentId: string; startedAt: number }[]; attempts: Attempt[]; results: Result[] }> => shared('allAttempts', allAttemptsNow);
+
+/** Shared by everyone asking within a few seconds (firebase/reads.ts). */
+export const listAssessments = (): Promise<Assessment[]> => shared('listAssessments', listAssessmentsNow);

@@ -10,7 +10,7 @@
 import {
   collection, collectionGroup, deleteDoc, doc, setDoc,
 } from 'firebase/firestore';
-import { getDoc, getDocs } from './reads';
+import { getDoc, getDocs, shared, forgetShared } from './reads';
 import { auth, db } from './app';
 import { catalogPut, getCatalog } from './catalog';
 import { isForMe, splitForMe, type Me } from '../lib/audience';
@@ -71,7 +71,7 @@ export const classKey = (c: string) => c.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 /* ---------- Assignments ---------- */
 
-export async function listAssignments(): Promise<Assignment[]> {
+async function listAssignmentsNow(): Promise<Assignment[]> {
   const snap = await getDocs(collection(db, 'assignments'));
   return snap.docs.map((d) => ({ ...(d.data() as Assignment), id: d.id })).sort((a, b) => b.createdAt - a.createdAt);
 }
@@ -93,6 +93,7 @@ export async function getAssignmentForLearner(id: string): Promise<Assignment | 
 }
 
 export async function saveAssignment(a: Omit<Assignment, 'id' | 'createdAt'> & { id?: string; createdAt?: number }): Promise<string> {
+  forgetShared();
   const ref = a.id ? doc(db, 'assignments', a.id) : doc(collection(db, 'assignments'));
   const data: Omit<Assignment, 'id'> = {
     title: a.title, instructions: a.instructions, classKey: a.classKey, className: a.className, classIds: a.classIds ?? (a.classKey ? [a.classKey] : []), unitId: a.unitId ?? '', lessonId: a.lessonId ?? '', dueAt: a.dueAt,
@@ -105,6 +106,7 @@ export async function saveAssignment(a: Omit<Assignment, 'id' | 'createdAt'> & {
 }
 
 export async function deleteAssignment(id: string) {
+  forgetShared();
   await deleteDoc(doc(db, 'assignments', id));
   await catalogPut('assignments', id, null);
 }
@@ -130,19 +132,20 @@ export async function submit(s: Submission): Promise<void> {
 }
 
 /** Teacher: every submission and every piece of feedback, grouped by assignment id. */
-export async function allSubmissions(): Promise<{ subs: Submission[]; feedback: Feedback[] }> {
+async function allSubmissionsNow(): Promise<{ subs: Submission[]; feedback: Feedback[] }> {
   const [s, f] = await Promise.all([getDocs(collectionGroup(db, 'submissions')), getDocs(collectionGroup(db, 'feedback'))]);
   return { subs: s.docs.map((d) => d.data() as Submission), feedback: f.docs.map((d) => d.data() as Feedback) };
 }
 
 export async function saveFeedback(fb: Feedback): Promise<void> {
+  forgetShared();
   await setDoc(doc(db, 'learners', fb.learnerId, 'feedback', fb.assignmentId), fb);
 }
 
 export interface LearnerInfo { id: string; name: string; className: string; year?: number; classId?: string; loginKey?: string; prevYear?: number; pendingName?: string; signInName?: string }
 
 /** Teacher: every learner account (from learners/{uid} profiles). */
-export async function listLearners(): Promise<LearnerInfo[]> {
+async function listLearnersNow(): Promise<LearnerInfo[]> {
   const snap = await getDocs(collection(db, 'learners'));
   return snap.docs
     .map((d) => {
@@ -269,3 +272,12 @@ export async function handInCode(a: Assignment, learner: Me & { id: string; name
 }
 
 export const fmtSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+
+/** Shared by everyone asking within a few seconds (firebase/reads.ts). */
+export const allSubmissions = (): Promise<{ subs: Submission[]; feedback: Feedback[] }> => shared('allSubmissions', allSubmissionsNow);
+
+/** Shared by everyone asking within a few seconds (firebase/reads.ts). */
+export const listLearners = (): Promise<LearnerInfo[]> => shared('listLearners', listLearnersNow);
+
+/** Shared by everyone asking within a few seconds (firebase/reads.ts). */
+export const listAssignments = (): Promise<Assignment[]> => shared('listAssignments', listAssignmentsNow);

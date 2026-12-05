@@ -57,7 +57,8 @@ export async function getLesson(id: string): Promise<Lesson | null> {
 
 /** Published lessons for this learner: set for their class (or all classes) and for their STEM year. `all` = every published lesson (teacher preview). */
 export async function lessonsFor(me: Me, all = false): Promise<Lesson[]> {
-  const cat = all ? null : await getCatalog();
+  // The catalog has every published lesson (without its blocks): enough for lists, for learners and teachers alike.
+  const cat = await getCatalog();
   return (cat ? (cat.lessons as Lesson[]) : await listLessons()).filter((l) => l.published && (all || (isForMe(l, me) && (!l.year || !me.year || l.year === me.year))));
 }
 

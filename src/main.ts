@@ -152,6 +152,8 @@ async function updateBell(force: boolean | 'learners' = false) {
   bell.hidden = !usingFirebase || !l;
   if (bell.hidden) return;
   const teacher = await isTeacher().catch(() => false);
+  // The teacher's count downloads several big lists: let the page appear first.
+  if (teacher && performance.now() < 10_000 && force !== true) { setTimeout(() => void updateBell(), 10_000 - performance.now()); return; }
   const now = force === true || (force === 'learners' && !teacher);
   if (!now && Date.now() - bellAt < (teacher ? 120_000 : 15_000)) return;
   bellAt = Date.now();
