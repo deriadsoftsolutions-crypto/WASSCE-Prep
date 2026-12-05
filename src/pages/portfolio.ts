@@ -36,17 +36,19 @@ export async function portfolioPage(el: HTMLElement) {
   }
   el.innerHTML = '<div class="skel"><span></span><span class="tall"></span><span class="tall"></span></div>';
   const uid = l.id;
-  let info: YearInfo;
-  try { info = await yearInfo(uid); } catch { info = { year: (l.year ?? 1) as Year, yearSetAt: null, prevYear: null }; }
-  info.year = (l.year ?? info.year) as Year;
+  // The year details are fetched alongside everything else (one wait for the server, not two).
+  const infoP: Promise<YearInfo> = yearInfo(uid).catch(() => ({ year: (l.year ?? 1) as Year, yearSetAt: null, prevYear: null }))
+    .then((i) => ({ ...i, year: (l.year ?? i.year) as Year }));
+  let info: YearInfo = { year: (l.year ?? 1) as Year, yearSetAt: null, prevYear: null };
   let year: Year = info.year;
   let built: Built, meta: PMeta, items: StoredItem[] = [], reviews: PReview[] = [], mark: PMark | null = null;
   let dueAt: number | null = null;
 
   const load = async () => {
-    const [input, settings, rv, mk] = await Promise.all([
-      loadBuildInput(uid, year, info), getPortfolioSettings(), listReviews(uid, year).catch(() => []), getMark(uid, year).catch(() => null),
+    const [input, settings, rv, mk, inf] = await Promise.all([
+      loadBuildInput(uid, year, infoP), getPortfolioSettings(), listReviews(uid, year).catch(() => []), getMark(uid, year).catch(() => null), infoP,
     ]);
+    info = inf;
     built = buildPortfolio(input); meta = input.meta; items = input.items as StoredItem[]; reviews = rv; mark = mk;
     dueAt = settings.dueAt[String(year) as '1' | '2' | '3'] ?? null;
   };

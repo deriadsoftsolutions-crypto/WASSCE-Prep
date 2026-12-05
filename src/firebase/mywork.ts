@@ -69,6 +69,21 @@ export async function myWork(opts: { fresh?: boolean; deviceOnly?: boolean } = {
   // deviceOnly (the bell): never ask the server; pages bring the copy up to date.
   if (opts.deviceOnly && kept) return kept.work;
   if (kept && !opts.fresh && Date.now() - kept.at < FRESH_MS) { memo = kept; return kept.work; }
+  // Older than two minutes, but nothing the learner did since: show the copy at once and bring it
+  // up to date in the background; the page redraws if anything changed ("mywork-changed").
+  // After a hand-in or test (at = 0) or when asked for fresh records, wait for the server instead.
+  if (kept && !opts.fresh && kept.at > 0) {
+    memo = kept;
+    if (!inflight) {
+      const before = JSON.stringify(kept.work);
+      void refresh(uid, kept).then((w) => { if (JSON.stringify(w) !== before) window.dispatchEvent(new CustomEvent('mywork-changed')); });
+    }
+    return kept.work;
+  }
+  return refresh(uid, kept);
+}
+
+function refresh(uid: string, kept: Kept | null): Promise<MyWork> {
   if (inflight) return inflight;
   inflight = (async () => {
     const full = !kept || Date.now() - kept.fullAt > FULL_EVERY_MS;

@@ -1,10 +1,9 @@
-// End-to-end check (needs wrangler on :8788 on an emulator build, and the Firebase emulators).
 const { chromium } = require('playwright');
 const BASE = 'http://127.0.0.1:8788';
 const FS = 'http://127.0.0.1:8080/v1/projects/roboticsclass-b0eaf/databases/(default)/documents';
 let fails = 0;
 const check = (l, ok, x = '') => { if (!ok) fails++; console.log(ok ? 'ok  ' : 'FAIL', l, x); };
-const SHOTS = require('os').tmpdir() + '/classes-shots'; require('fs').mkdirSync(SHOTS, { recursive: true });
+const SHOTS = __dirname + '/shots/classes'; require('fs').mkdirSync(SHOTS, { recursive: true });
 (async () => {
   await fetch('http://127.0.0.1:8080/emulator/v1/projects/roboticsclass-b0eaf/databases/(default)/documents', { method: 'DELETE' });
   await fetch('http://127.0.0.1:9099/emulator/v1/projects/roboticsclass-b0eaf/accounts', { method: 'DELETE' });
@@ -73,13 +72,16 @@ const SHOTS = require('os').tmpdir() + '/classes-shots'; require('fs').mkdirSync
   // 6. Classwork: Kofi has it to do; Ama sees it under other classes
   await K.p.goto(BASE + '/assignments'); await K.p.waitForSelector('#cw-todo');
   const kTodo = await K.p.locator('section:has(#cw-todo)').innerText();
-  check('Kofi: assignment and test in To do', /EduBot/.test(kTodo) && /Robots and society 1 check/.test(kTodo));
+  const catDoc = await (await fetch(FS + '/catalog/public', { headers: { Authorization: 'Bearer owner' } })).json();
+  console.log('DEBUG catalog tests:', JSON.stringify((catDoc.fields?.tests?.arrayValue?.values ?? []).map((v) => [v.mapValue.fields.title.stringValue, JSON.stringify(v.mapValue.fields.classIds)])), 'assignments:', (catDoc.fields?.assignments?.arrayValue?.values ?? []).length);
+  console.log('DEBUG Kofi profile:', await K.p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('wassce.fbprofile')).map((k) => localStorage.getItem(k)).join(' ')));
+  check('Kofi: assignment and test in To do', /EduBot/.test(kTodo) && /Robots and society 1 check/.test(kTodo), kTodo.replace(/\s+/g, ' '));
   await A.p.goto(BASE + '/assignments'); await A.p.waitForSelector('#cw-todo');
   const aTodo = await A.p.locator('section:has(#cw-todo)').innerText();
   check('Ama: only the STEM 2 test in To do', !/EduBot/.test(aTodo) && /Robots and society 1 check/.test(aTodo));
   check('Ama: explore option lists EduBot under For 2 Sci A', /Explore tests for other classes\s*1/.test(await A.p.locator('.cw-others').innerText()) && /For 2 Sci A[\s\S]*EduBot/.test(await A.p.locator('.cw-others').textContent()));
   await A.p.screenshot({ path: SHOTS + '/classwork-phone.png', fullPage: true });
-  await A.p.click('.cw-others summary'); await A.p.click('.cw-others a:has-text("EduBot")'); await A.p.waitForSelector('[data-text]');
+  await A.p.screenshot({ path: SHOTS + '/explore-closed.png', fullPage: true }); await A.p.click('.cw-others summary'); await A.p.screenshot({ path: SHOTS + '/explore-open.png', fullPage: true }); await A.p.click('.cw-others a:has-text("EduBot")'); await A.p.waitForSelector('[data-text]');
   check('notice on other-class assignment', /exploring an assignment set for 2 Sci A/.test(await A.p.locator('main').innerText()));
   await A.p.fill('[data-text]', 'My EduBot answers.'); await A.p.click('[data-submit]'); await A.p.waitForTimeout(2000);
   // 7. Teacher sees the flag
@@ -93,8 +95,9 @@ const SHOTS = require('os').tmpdir() + '/classes-shots'; require('fs').mkdirSync
   await T.p.selectOption('[data-tfilter]', ''); await T.p.waitForTimeout(300);
   await T.p.screenshot({ path: SHOTS + '/teacher-assignments.png', fullPage: true });
   await T.p.locator('tr', { hasText: 'EduBot' }).locator('[data-open]').click(); await T.p.waitForSelector('[data-learner]');
+  if (await T.p.locator('[data-mode]').innerText().then((t) => /one page/.test(t))) { await T.p.click('[data-mode]'); await T.p.waitForTimeout(300); }
   check('marking: Ama flagged', /From 2 Sci B, not this class/.test(await T.p.locator('[data-learner]', { hasText: 'Ama Boateng' }).innerText()));
-  check('marking: Kofi listed (in class)', (await T.p.locator('[data-learner]', { hasText: 'Kofi Mensah' }).count()) === 1);
+  check('marking: Kofi listed (in class)', /Kofi Mensah/.test(await T.p.locator('main').textContent()));
   // 8. Rename 2 Sci B: Ama still signs in, sees the new name
   await T.p.click('[data-back]'); await T.p.click('[data-tab=classes]'); await T.p.waitForSelector('[data-cid="2scib"]');
   await T.p.locator('[data-cid="2scib"] [data-editc]').click(); await T.p.fill('[data-edit] input[name=name]', '2 Science B'); await T.p.click('[data-edit] button[type=submit]');

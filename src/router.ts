@@ -38,8 +38,10 @@ export function setLeaveGuard(fn: (() => boolean) | null) {
   leaveGuard = fn;
 }
 
-export async function render() {
+export async function render(opts: { keepScroll?: boolean } = {}) {
   const app = document.getElementById('app')!;
+  const keptY = window.scrollY;
+  if (opts.keepScroll) app.style.minHeight = `${app.offsetHeight}px`; // no jump while it redraws
   if (typeof cleanup === 'function') cleanup();
   cleanup = undefined;
   leaveGuard = null;
@@ -58,15 +60,33 @@ export async function render() {
       nav = r.nav ?? '';
       document.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === nav));
       cleanup = await r.handler(page, params);
+      app.style.minHeight = '';
       // Jump to #section if the link asked for one, otherwise start at the top.
       const target = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
-      if (target) target.scrollIntoView();
+      if (opts.keepScroll) window.scrollTo(0, keptY);
+      else if (target) target.scrollIntoView();
       else window.scrollTo(0, 0);
       return;
     }
   }
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.remove('active'));
   cleanup = await notFound(page, {});
+}
+
+/**
+ * Newer data arrived after a page was drawn from the device's copy: draw the page again, keeping the scroll
+ * position, but only on pages that just show information, and never while the learner is typing or a dialog is open.
+ */
+const REFRESHABLE = [/^\/$/, /^\/learn(\/[^/]+)?\/?$/, /^\/assignments\/?$/, /^\/progress\/?$/, /^\/notifications\/?$/, /^\/study\//, /^\/lessons\/[^/]+\/?$/];
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+export function refreshIfIdle() {
+  if (refreshTimer) clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null;
+    const busy = leaveGuard || document.querySelector('.modal-back') || document.activeElement?.matches('input, textarea, select, [contenteditable]');
+    if (busy || !REFRESHABLE.some((re) => re.test(location.pathname))) return;
+    void render({ keepScroll: true });
+  }, 300);
 }
 
 export function startRouter() {

@@ -21,9 +21,15 @@ export async function profilePage(el: HTMLElement) {
     el.querySelector('[data-act=signout]')!.addEventListener('click', () => void signOutOrSwitch());
     return;
   }
-  let photo: PhotoDoc = await getPhoto(l.id).catch(() => ({ pending: null, pendingAt: null, approved: null, approvedAt: null, rejectedReason: null }));
   const year = l.year ?? 1;
-  const meta = await getMeta(l.id, year).catch(() => null);
+  // Ask for everything at once (one wait for the server, not three).
+  const details = import('../firebase/profileDetails').then((pd) => pd.myDetails());
+  details.catch(() => {});
+  const [photo0, meta] = await Promise.all([
+    getPhoto(l.id).catch((): PhotoDoc => ({ pending: null, pendingAt: null, approved: null, approvedAt: null, rejectedReason: null })),
+    getMeta(l.id, year).catch(() => null),
+  ]);
+  let photo: PhotoDoc = photo0;
 
   const statusHTML = () => photo.pending
     ? `<span class="mark-ok">Waiting for your teacher to approve your new photo.</span> ${avatarHTML(l.name, photo.pending, 48)}`
@@ -76,7 +82,7 @@ export async function profilePage(el: HTMLElement) {
       <button class="btn" data-act="signout" type="button">Sign out</button>
     </section>`;
 
-  void mountDetails(el.querySelector('[data-details]') as HTMLElement, l);
+  void mountDetails(el.querySelector('[data-details]') as HTMLElement, l, details);
   const status = el.querySelector('[data-photostatus]') as HTMLElement;
   const err = el.querySelector('[data-photoerr]') as HTMLElement;
   el.addEventListener('change', async (e) => {
@@ -125,11 +131,11 @@ export async function profilePage(el: HTMLElement) {
 }
 
 /** "My details": the name others see (changed after the teacher approves), the sign-in name, date of birth and birthday sharing. */
-async function mountDetails(box: HTMLElement, l: Learner) {
+async function mountDetails(box: HTMLElement, l: Learner, first?: Promise<Awaited<ReturnType<typeof import('../firebase/profileDetails').myDetails>>>) {
   const pd = await import('../firebase/profileDetails');
   const { checkDob } = await import('../lib/birthdays');
   let d: Awaited<ReturnType<typeof pd.myDetails>>;
-  try { d = await pd.myDetails(); } catch { box.innerHTML = '<h2>My details</h2><p class="mark-bad">Could not load your details. Check your internet connection.</p>'; return; }
+  try { d = await (first ?? pd.myDetails()); } catch { box.innerHTML = '<h2>My details</h2><p class="mark-bad">Could not load your details. Check your internet connection.</p>'; return; }
   const draw = (msg = '') => {
     const today = new Date();
     box.innerHTML = `<h2>My details</h2>

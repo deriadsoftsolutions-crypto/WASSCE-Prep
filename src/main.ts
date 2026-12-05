@@ -2,7 +2,7 @@ import '@fontsource/atkinson-hyperlegible/latin-400.css';
 import '@fontsource/atkinson-hyperlegible/latin-700.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import './styles.css';
-import { route, startRouter, render, navigate } from './router';
+import { route, startRouter, render, navigate, refreshIfIdle } from './router';
 import { avatarHTML } from './lib/avatar';
 import { esc } from './lib/dom';
 import { learner, loadLearner, askLearner, askYear, signOutOrSwitch } from './lib/session';
@@ -122,7 +122,9 @@ async function boot() {
     void maybeAskYear();
   });
   // New or changed work: learners' bells update at once (it costs them nothing); the teacher's on its own timer.
-  window.addEventListener('classwork-changed', () => { void updateBadge(); void updateBell('learners'); });
+  window.addEventListener('classwork-changed', () => { void updateBadge(); void updateBell('learners'); if (location.pathname !== '/assignments') refreshIfIdle(); });
+  // The learner's own work came back from the server with something new: redraw the page they are on.
+  window.addEventListener('mywork-changed', () => { void updateBadge(); void updateBell('learners'); refreshIfIdle(); });
   window.addEventListener('notes-read', () => void updateBell(true));
   window.addEventListener('route-changed', () => void updateBell());
   // Anyone who leaves the teacher page without signing in is asked to sign in.

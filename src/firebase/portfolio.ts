@@ -114,12 +114,26 @@ export async function yearInfo(uid: string): Promise<YearInfo> {
 export const yearOfFn = (y: YearInfo) => (ts: number): Year => (y.prevYear && y.yearSetAt && ts < y.yearSetAt ? y.prevYear : y.year);
 
 /** Everything buildPortfolio() needs for one learner and year. Works for the learner and for teachers. */
-export async function loadBuildInput(uid: string, year: Year, info: YearInfo): Promise<BuildInput> {
+/**
+ * Titles and portfolio sections of tests and assignments: from the catalog (already on the device, no extra reads),
+ * or by reading the collections if there is no catalog yet.
+ */
+async function titlesFrom(kind: 'assignments'): Promise<Assignment[]>;
+async function titlesFrom(kind: 'tests'): Promise<Awaited<ReturnType<typeof listAssessments>>>;
+async function titlesFrom(kind: 'assignments' | 'tests') {
+  const cat = await import('./catalog').then((c) => c.getCatalog()).catch(() => null);
+  if (cat) return kind === 'tests' ? cat.tests : cat.assignments;
+  return (kind === 'tests' ? listAssessments() : listAssignments()).catch(() => []);
+}
+
+export async function loadBuildInput(uid: string, year: Year, infoOrP: YearInfo | Promise<YearInfo>): Promise<BuildInput> {
+  const infoP = Promise.resolve(infoOrP);
   const sub = (name: string) => getDocs(collection(db, 'learners', uid, name)).then((s) => s.docs.map((d) => ({ ...d.data(), id: d.id })));
   const [attempts, subs, feedback, results, testAttempts, assignments, tests, items, meta] = await Promise.all([
     sub('attempts'), sub('submissions'), sub('feedback'), sub('assessmentResults'), sub('assessmentAttempts'),
-    listAssignments().catch(() => [] as Assignment[]), listAssessments().catch(() => []), listItems(uid), getMeta(uid, year),
+    titlesFrom('assignments'), titlesFrom('tests'), listItems(uid), getMeta(uid, year),
   ]);
+  const info = await infoP;
   const fb = new Map((feedback as unknown as Feedback[]).map((f) => [f.assignmentId, f]));
   const asg = new Map(assignments.map((a) => [a.id, a]));
   const tst = new Map(tests.map((t) => [t.id, t]));

@@ -102,17 +102,30 @@ export async function isTeacher(fresh = false): Promise<boolean> {
   const key = `wassce.isTeacher.${u.uid}`;
   if (!fresh) {
     if (teacherMemo?.uid === u.uid) return teacherMemo.value;
-    try { const v = sessionStorage.getItem(key); if (v !== null) { teacherMemo = { uid: u.uid, value: v === '1' }; return teacherMemo.value; } } catch { /* ignore */ }
+    // Remembered on this device: answer at once (no wait for the server when the site opens),
+    // and check again in the background once per visit. The security rules decide what anyone can do;
+    // this only decides which pages to show.
+    let kept: string | null = null;
+    try { kept = localStorage.getItem(key) ?? sessionStorage.getItem(key); } catch { /* ignore */ }
+    if (kept !== null) {
+      teacherMemo = { uid: u.uid, value: kept === '1' };
+      void checkTeacher(u.uid, key);
+      return teacherMemo.value;
+    }
   }
-  const ref = doc(db, 'teachers', u.uid);
+  return checkTeacher(u.uid, key);
+}
+
+async function checkTeacher(uid: string, key: string): Promise<boolean> {
+  const ref = doc(db, 'teachers', uid);
   let value: boolean;
   try {
     value = (await getDoc(ref)).exists();
   } catch {
-    try { return (await getDocFromCache(ref)).exists(); } catch { return false; }
+    try { return (await getDocFromCache(ref)).exists(); } catch { return teacherMemo?.uid === uid ? teacherMemo.value : false; }
   }
-  teacherMemo = { uid: u.uid, value };
-  try { sessionStorage.setItem(key, value ? '1' : '0'); } catch { /* ignore */ }
+  teacherMemo = { uid, value };
+  try { localStorage.setItem(key, value ? '1' : '0'); } catch { /* ignore */ }
   return value;
 }
 let teacherMemo: { uid: string; value: boolean } | null = null;

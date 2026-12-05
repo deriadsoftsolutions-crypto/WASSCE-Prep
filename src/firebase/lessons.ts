@@ -103,6 +103,18 @@ export async function uploadLessonImage(file: File): Promise<string> {
  * A learner opening a lesson: the lesson is kept on the device and only read again when the
  * teacher has changed it (the catalog says when it was last updated), so re-reading costs nothing.
  */
+/**
+ * Download a unit's lessons in the background, one after another, so they open instantly when tapped.
+ * Lessons already on the device (and unchanged) cost nothing. Skipped offline or in data-saver mode.
+ */
+export function prefetchLessons(ids: string[]) {
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (!navigator.onLine || conn?.saveData || !ids.length) return;
+  const run = async () => { for (const id of ids.slice(0, 8)) await getLessonForLearner(id).catch(() => null); };
+  const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback;
+  if (idle) idle(() => void run()); else setTimeout(() => void run(), 1500);
+}
+
 export async function getLessonForLearner(id: string): Promise<Lesson | null> {
   const key = `wassce.lesson.${id}`;
   const summary = (await getCatalog())?.lessons.find((l) => l.id === id);

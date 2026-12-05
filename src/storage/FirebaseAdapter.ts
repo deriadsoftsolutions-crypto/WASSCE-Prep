@@ -72,7 +72,9 @@ export class FirebaseAdapter implements StorageAdapter {
       try { sync = JSON.parse(localStorage.getItem(SYNC) ?? 'null'); } catch { /* ignore */ }
       let kept: Attempt[] = [];
       try { kept = (await getDocsFromCache(col)).docs.map((d) => ({ ...(d.data() as Attempt), id: d.id })); } catch { /* no device cache */ }
-      const full = !sync || !kept.length || Date.now() - sync.fullAt > 7 * 86_400_000;
+      // Re-read everything the first time, once a week, or if the device lost its copy (it had attempts, now none).
+      // A learner with no attempts yet is not made to wait for the server on every visit.
+      const full = !sync || Date.now() - sync.fullAt > 7 * 86_400_000 || (!kept.length && sync.mark > 0);
       if (!full) { state.list = kept; resolve(); changed(); }
       const q = full ? col : query(col, where('timestamp', '>=', sync!.mark));
       if (this.own !== state) return; // signed out meanwhile

@@ -17,6 +17,9 @@ export interface DueItem {
 }
 
 let cache: { at: number; learnerId: string; items: DueItem[] } | null = null;
+// New or changed work arrived (from the teacher, or the learner's own records): work it out again next time.
+window.addEventListener('classwork-changed', () => { cache = null; });
+window.addEventListener('mywork-changed', () => { cache = null; });
 
 export function refreshDue() {
   cache = null;

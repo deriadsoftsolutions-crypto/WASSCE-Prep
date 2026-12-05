@@ -117,6 +117,7 @@ export async function unitPage(el: HTMLElement, params: Record<string, string>) 
   const prog = await storage.getProgress(l.id).catch(() => null);
   const mats = materials.filter((m) => m.unitId === unit.id);
   const ls = lessons.filter((x) => x.unitId === unit.id);
+  if (!teacher) void import('../firebase/lessons').then((m) => m.prefetchLessons(ls.map((x) => x.id)));
   const linked = unit.wassceTopics.map((id) => topics.find((t) => t.id === id)).filter((t): t is Topic => !!t);
 
   el.innerHTML = `

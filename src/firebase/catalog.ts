@@ -22,26 +22,30 @@ import { CATALOG_VERSION, buildCatalog, withEntry, type Catalog, type CatalogKin
 /* ---------- Learners: one live copy while the site is open ---------- */
 // The first answer costs one read (none if the device already has an up-to-date copy and the server
 // confirms within 30 minutes); after that, one read each time the teacher changes something.
-// So new work shows up within seconds, for almost nothing.
+// So new work shows up within seconds, for almost nothing. Pages draw from the device's copy at once.
 let live: { cat: Catalog | null; ready: Promise<void>; unsub: () => void; uid: string } | null = null;
 
 function startLive(uid: string) {
   if (live?.uid === uid) return live;
   live?.unsub();
   let resolve!: () => void;
-  const ready = new Promise<void>((r) => (resolve = r));
-  const state = { cat: null as Catalog | null, ready, unsub: () => {}, uid, first: true };
+  let done = false;
+  const ready = new Promise<void>((r) => (resolve = () => { if (!done) { done = true; served = state.cat?.builtAt ?? null; } r(); }));
+  // What the pages were first drawn with: if the server's copy differs, they are told to redraw.
+  let served: number | null = null;
+  const state = { cat: null as Catalog | null, ready, unsub: () => {}, uid };
   state.unsub = onSnapshot(doc(db, 'catalog', 'public'), { includeMetadataChanges: true }, (snap) => {
     if (!snap.metadata.fromCache) { tally('catalog', 1); }
-    const before = state.cat?.builtAt;
     state.cat = snap.exists() && (snap.data() as Catalog).v === CATALOG_VERSION ? (snap.data() as Catalog) : null;
-    // The server's copy is the one to use. The device's own copy answers at once only when offline,
-    // or if the server is slow to answer (2.5 s), so pages never wait long.
-    if (!snap.metadata.fromCache) resolve();
-    else if (!navigator.onLine) resolve();
-    else setTimeout(resolve, 2500);
-    if (!state.first && state.cat && state.cat.builtAt !== before) window.dispatchEvent(new CustomEvent('classwork-changed'));
-    if (!snap.metadata.fromCache) state.first = false;
+    // Pages never wait for the server when the device already has a copy: they draw at once from it,
+    // and redraw a moment later if the server's copy is newer. With no copy yet, wait for the server
+    // (at most 4 s, then carry on with what there is).
+    if (!snap.metadata.fromCache || state.cat || !navigator.onLine) resolve();
+    else setTimeout(resolve, 4000);
+    if (done && !snap.metadata.fromCache && (state.cat?.builtAt ?? null) !== served) {
+      served = state.cat?.builtAt ?? null;
+      window.dispatchEvent(new CustomEvent('classwork-changed'));
+    }
   }, () => { resolve(); if (live === state) live = null; }); // listener stopped (signed out, rules): start again next time
   setTimeout(resolve, 8000); // never wait for ever (offline): fall back
   live = state;
