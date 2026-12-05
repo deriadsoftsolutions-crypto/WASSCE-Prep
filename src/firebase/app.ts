@@ -1,12 +1,19 @@
 import { initializeApp } from 'firebase/app';
-import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import {
+  browserLocalPersistence, browserSessionPersistence, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth,
+} from 'firebase/auth';
 import {
   connectFirestoreEmulator, initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
 } from 'firebase/firestore';
 import { firebaseConfig } from './config';
 
 export const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
+/**
+ * Sign-in without Google's pop-up/redirect helper (this site never signs in with pop-ups). getAuth() includes it,
+ * and on phones (iPhones especially) it loads apis.google.com and a hidden page from the Firebase domain at start-up,
+ * which held the first screen blank for seconds. Same storage as getAuth(), so everyone stays signed in.
+ */
+export const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] });
 /** Firestore with an on-device cache: reads work offline and writes are queued until Wi-Fi returns. */
 export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
