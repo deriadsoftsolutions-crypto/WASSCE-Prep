@@ -77,6 +77,8 @@ export async function mountTeacherClasses(host: HTMLElement, onChange: () => voi
             return `<div class="card class-card ${c.retired ? 'retired' : ''}" data-cid="${esc(c.id)}">
               <div class="row"><b style="font-size:1.1rem">${esc(c.name)}</b>${c.retired ? '<span class="pill">Old class, hidden from sign-up</span>' : ''}<span class="spacer"></span>
                 <span class="muted small">${m.length} learner${m.length === 1 ? '' : 's'}</span>
+                <button class="btn btn-sm" data-import type="button">Add learners from a class list</button>
+                <a class="btn btn-sm" href="/teacher/slips/${encodeURIComponent(c.id)}">PIN slips</a>
                 <button class="btn btn-sm" data-editc type="button">Rename or change year</button>
                 <button class="btn btn-sm" data-retire type="button">${c.retired ? 'Bring back' : 'Retire'}</button></div>
               ${m.length ? `<details style="margin-top:6px"><summary class="small">Learners in ${esc(c.name)}</summary>
@@ -113,6 +115,11 @@ export async function mountTeacherClasses(host: HTMLElement, onChange: () => voi
         for (const r of rows) await place(r);
         toast(`Placed ${rows.length} learner${rows.length === 1 ? '' : 's'}.`);
         await refresh();
+      } else if (t.closest('[data-import]') && c) {
+        const { mountClassImport } = await import('./classImport');
+        const keepClick = host.onclick, keepSubmit = host.onsubmit;
+        host.onclick = null; host.onsubmit = null;
+        mountClassImport(host, c, learners, () => { host.onclick = keepClick; host.onsubmit = keepSubmit; void refresh(); });
       } else if (t.closest('[data-editc]') && c) { editing = c.id; render(); host.querySelector<HTMLInputElement>('[data-edit] input')?.focus(); }
       else if (t.closest('[data-cancel]')) { editing = ''; render(); }
       else if (t.closest('[data-retire]') && c) {

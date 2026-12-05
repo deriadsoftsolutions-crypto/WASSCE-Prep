@@ -264,6 +264,11 @@ service cloud.firestore {
       allow write: if isTeacher();
     }
 
+    // The first PIN of each account the teacher made from a class list, for printing slips. Teachers only.
+    match /pinSlips/{classId} {
+      allow read, write: if isTeacher();
+    }
+
     match /catalog/{id} {
       allow read: if signedIn();
       allow write: if isTeacher();

@@ -1095,3 +1095,18 @@ a.learner-link:hover { text-decoration-color: var(--primary); }
 .share-ask { background: var(--accent-soft); }
 .gallery-item { padding: 12px 0; border-top: 1px solid var(--line); }
 .gallery-item:first-of-type { border-top: 0; }
+
+/* ---------- PIN slips (print) ---------- */
+.slips { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0; }
+.slip { border: 1.5px dashed #888; padding: 12px 14px; background: #fff; color: #111; break-inside: avoid; page-break-inside: avoid; }
+.slip-head { display: flex; justify-content: space-between; font-weight: 700; border-bottom: 1px solid #ccc; padding-bottom: 6px; margin-bottom: 6px; }
+.slip-head span { font-weight: 400; font-size: .85rem; }
+.slip-row { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.slip-row span { color: #444; font-size: .9rem; }
+.slip-pin { font: 700 1.6rem var(--font-num); letter-spacing: .15em; }
+.slip-steps { margin: 6px 0 0; padding-left: 18px; font-size: .85rem; color: #333; }
+@media print {
+  .topbar, .bottomnav, nav, .no-print, #net-status, .skip { display: none !important; }
+  body, main { background: #fff !important; }
+  .slips { grid-template-columns: 1fr 1fr; }
+}

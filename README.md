@@ -204,6 +204,14 @@ On Teacher > **Questions** (with a "waiting" count in the menu and on the bell),
 
 Data: `learners/{uid}/questions/{id}` (the learner reads their own with the rest of their work, `src/firebase/mywork.ts`; the teacher reads all). Shared answers travel in the catalog (`faq`), so they cost no extra reads. Rules: learners create, read and take back only their own, and cannot answer or share.
 
+## Adding learners from a class list
+
+**Teacher > Classes > Add learners from a class list** (on each class): choose the class list (PDF, text or CSV) or paste the names. The names are read on the teacher's device (numbers, index numbers, genders and headings are dropped; ALL-CAPS names are written normally; **Surname first? Move it to the end** reorders them). The teacher checks and edits the list; learners already on the site are left out. **Make accounts** gives each learner a random 6-digit PIN, with the same sign-in as if they had signed up themselves (class, name, PIN). Then **Print PIN slips** (`/teacher/slips/:classId`) or download the names and PINs as CSV.
+
+- Accounts are made with a second, temporary Firebase sign-in in memory (`src/firebase/bulkLearners.ts`), so the teacher stays signed in and no admin key is needed. Firebase limits new accounts per hour (about 100): if it stops, run the same list again later; accounts already made are skipped.
+- The first PINs are kept in `pinSlips/{classId}`, readable only by teachers (`firestore.rules`). Learners can change their PIN in My profile.
+- A scanned PDF (a picture of a list) has no text to read: type or paste the names instead.
+
 ## Group work
 
 **Teacher > Groups**: make groups for a class (random groups of a chosen size, then rename groups and move learners), and keep them as a set to reuse. On an assignment, choose **Group work** and the set.
