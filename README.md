@@ -204,6 +204,16 @@ On Teacher > **Questions** (with a "waiting" count in the menu and on the bell),
 
 Data: `learners/{uid}/questions/{id}` (the learner reads their own with the rest of their work, `src/firebase/mywork.ts`; the teacher reads all). Shared answers travel in the catalog (`faq`), so they cost no extra reads. Rules: learners create, read and take back only their own, and cannot answer or share.
 
+## Group work
+
+**Teacher > Groups**: make groups for a class (random groups of a chosen size, then rename groups and move learners), and keep them as a set to reuse. On an assignment, choose **Group work** and the set.
+
+- **Learners** in a group see the group and its members on the assignment page, with:
+  - **One shared hand-in**: any member hands in or updates it for everyone until it is marked. It is saved for every member (`learners/{uid}/submissions/{aid}`, with `groupId`), so Classwork, marking, portfolios and learner profiles work as for any hand-in. Group-mates can open each other's files (`/api/file?...&group=`).
+  - **Tasks and roles**, **group notes** and **messages**, live while the page is open (`groupWork/{aid}__{gid}` and its `messages`). Only members and teachers can read them.
+- **Marking**: one card per group (hand-in, who handed it in, and the group's notes, tasks and messages). One group mark (tap-to-score rubric or a mark box) goes to every member; **Adjust a learner's mark** gives one learner more or fewer marks, with a note only they see.
+- Rules: `groupSets` (teacher writes, signed-in reads), `groupWork` (members and teachers; members cannot change who is in the group), and group-mates may write each other's submission for that assignment until it is marked. Publish the latest `firestore.rules` after updating.
+
 ## Unit lesson player
 
 From a unit page, **Start the lesson player** (`/study/:unitId`) opens the unit's running order on the left: each lesson, followed by the quick test and practical set with it (Teacher Manual key assessments after those), then any unit assessments, with ticks and progress rings. The right shows the current step: a lesson's slides (the slide pictures, so no video data), its text and quick checks, or a test or assignment to open. **Previous** and **Next** walk the order; the place is remembered. On phones the running order folds into a bar at the top.

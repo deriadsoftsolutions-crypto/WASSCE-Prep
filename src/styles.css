@@ -1064,3 +1064,30 @@ details > summary { min-height: var(--tap); padding: 10px 0; box-sizing: border-
 .pin-box b { font: 700 2.2rem var(--font-num); letter-spacing: .2em; color: var(--primary); }
 a.learner-link { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
 a.learner-link:hover { text-decoration-color: var(--primary); }
+
+/* ---------- Group work ---------- */
+.group-head { border-left: 4px solid var(--accent); }
+.group-members { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 10px; }
+.group-member { display: inline-flex; align-items: center; gap: 8px; line-height: 1.2; }
+.group-space { display: grid; gap: 0; }
+.task-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.task { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.task.done .task-check span { text-decoration: line-through; color: var(--muted); }
+.task-check { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; min-height: 36px; }
+.task-check input { width: 22px; height: 22px; }
+.task-meta { display: inline-flex; align-items: center; gap: 6px; }
+.task-meta select { min-height: 36px; }
+.task-add { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; margin-top: 10px; }
+@media (max-width: 640px) { .task-add { grid-template-columns: 1fr 1fr; } .task-add input { grid-column: 1 / -1; } }
+.msg-list { max-height: 340px; overflow-y: auto; display: grid; gap: 8px; padding: 4px; }
+.msg { padding: 8px 10px; border-radius: 12px; background: var(--surface-2); max-width: 85%; }
+.msg.mine { justify-self: end; background: var(--primary-soft); }
+.msg-head { display: flex; align-items: center; gap: 8px; font-size: .9rem; }
+.msg-head .btn { margin-left: auto; min-height: 28px; padding: 0 6px; }
+.msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-form input { flex: 1; min-width: 0; }
+.group-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.group-chip { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); font-size: .9rem; }
+.group-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.adjust-table td { vertical-align: middle; }
+.adjust-table input[type=number] { width: 80px; }

@@ -21,6 +21,7 @@ import { READY_ASSIGNMENTS } from '../data/ready';
 import { mountReadyPicker } from './readyPicker';
 import { avatarHTML } from '../lib/avatar';
 import { allPhotos, approvedPhotoOf } from '../firebase/profilePhoto';
+import { listGroupSets, type GroupSet } from '../firebase/groups';
 import { forgetShared } from '../firebase/reads';
 
 /** Teacher dashboard: Assignments tab. */
@@ -33,9 +34,10 @@ export async function mountTeacherAssignments(host: HTMLElement) {
   let classes: SchoolClass[] = [];
   let lessons: Lesson[] = [];
   let units: Unit[] = [];
+  let groupSets: GroupSet[] = [];
 
   const load = async () => {
-    [assignments, learners, { subs, feedback }, , classes, lessons, units] = await Promise.all([listAssignments(), listLearners(), allSubmissions(), allPhotos().catch(() => []), listClasses().catch(() => [] as SchoolClass[]), listLessons().catch(() => [] as Lesson[]), listUnits().catch(() => [] as Unit[])]);
+    [assignments, learners, { subs, feedback }, , classes, lessons, units, groupSets] = await Promise.all([listAssignments(), listLearners(), allSubmissions(), allPhotos().catch(() => []), listClasses().catch(() => [] as SchoolClass[]), listLessons().catch(() => [] as Lesson[]), listUnits().catch(() => [] as Unit[]), listGroupSets().catch(() => [] as GroupSet[])]);
   };
   const inClass = (a: Assignment) => peopleFor(a, learners);
   const learnerById = (id: string) => learners.find((l) => l.id === id);
@@ -57,7 +59,7 @@ export async function mountTeacherAssignments(host: HTMLElement) {
           const s = all.length - outside;
           const m = feedback.filter((x) => x.assignmentId === a.id).length;
           return `<tr>
-            <td class="left"><b>${esc(a.title)}</b>${a.published ? '' : ' <span class="pill">Draft</span>'}</td>
+            <td class="left"><b>${esc(a.title)}</b>${a.published ? '' : ' <span class="pill">Draft</span>'}${a.groupSetId ? ' <span class="pill accent">Group work</span>' : ''}</td>
             <td>${audienceCell(a, classes)}</td>
             <td class="small">${a.dueAt ? fmtDate(a.dueAt) : '-'}</td>
             <td>${s} / ${inClass(a).length}${outside ? `<div class="small" style="color:var(--muted)">${outside} from other classes</div>` : ''}</td>
@@ -89,6 +91,10 @@ export async function mountTeacherAssignments(host: HTMLElement) {
               <option value="assignments">Assignment or exercise</option>
               <option value="projects" ${a?.portfolioSection === 'projects' ? 'selected' : ''}>Project or case study</option></select></label>
           </div>
+          <label class="field"><span>Group work</span><select name="groupset">
+            <option value="">Individual work (each learner hands in)</option>
+            ${groupSets.map((g) => `<option value="${esc(g.id)}" ${a?.groupSetId === g.id ? 'selected' : ''}>Group work: ${esc(g.name)} (${esc(g.className)}, ${Object.keys(g.groups).length} groups)</option>`).join('')}</select>
+            <small class="muted">${groupSets.length ? 'Each group shares one hand-in, notes, tasks and messages. Set it for the same class as the groups.' : 'Make groups under the Groups tab first.'}</small></label>
           <label class="switch"><input type="checkbox" name="allowText" ${a?.allowText ?? true ? 'checked' : ''} /> Learners can type an answer</label>
           <label class="switch"><input type="checkbox" name="allowFiles" ${a?.allowFiles ?? true ? 'checked' : ''} /> Learners can upload files (photos, PDF, Word)</label>
           <label class="switch"><input type="checkbox" name="published" ${a?.published ?? true ? 'checked' : ''} /> Published (learners can see it)</label>
@@ -120,6 +126,7 @@ export async function mountTeacherAssignments(host: HTMLElement) {
           id: a?.id, createdAt: a?.createdAt, title, instructions: String(fd.get('instructions') ?? '').trim(),
           classIds: aud, ...legacyClassFields(aud, classes), ...readPlacement(form, lessons), dueAt: due ? new Date(due).getTime() : null, maxMarks: marks,
           allowText, allowFiles, portfolioSection: fd.get('psec') === 'projects' ? 'projects' : 'assignments', published: fd.get('published') === 'on',
+          ...(fd.get('groupset') ? { groupSetId: String(fd.get('groupset')) } : {}),
         });
         toast('Assignment saved.');
         await load();
@@ -346,6 +353,152 @@ export async function mountTeacherAssignments(host: HTMLElement) {
     draw();
   };
 
+  /* ---------- Group work: one card per group, one group mark, adjustments per learner ---------- */
+  const renderGroupMarking = async (a: Assignment) => {
+    closeRunners();
+    host.innerHTML = '<p class="muted">Loading the groups...</p>';
+    const g = await import('../firebase/groups');
+    const { mountGroupSpace } = await import('./groupSpace');
+    const [set, works] = await Promise.all([g.getGroupSet(a.groupSetId!).catch(() => null), g.groupWorkFor(a.id).catch(() => [])]);
+    if (!set) { host.innerHTML = '<button class="btn btn-sm" data-back type="button">← All assignments</button><p class="mark-bad">The groups for this assignment were deleted. Edit the assignment and choose groups again, or make it individual work.</p>'; host.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-back]')) { host.onclick = listClick; renderList(); } }; return; }
+    const rubric = parseRubric(a.instructions, a.maxMarks);
+    const gids = Object.keys(set.groups).sort((x, y) => set.groups[x].name.localeCompare(set.groups[y].name, undefined, { numeric: true }));
+    const subOf = (gid: string) => set.groups[gid].members.map((uid) => subs.find((s) => s.assignmentId === a.id && s.learnerId === uid)).filter((s): s is Submission => !!s)
+      .sort((x, y) => y.submittedAt - x.submittedAt)[0];
+    const fbOf = (uid: string) => feedback.find((f) => f.assignmentId === a.id && f.learnerId === uid);
+    const marked = (gid: string) => set.groups[gid].members.every((uid) => fbOf(uid));
+    let current = gids.find((gid) => subOf(gid) && !marked(gid)) ?? gids[0];
+    const stops: (() => void)[] = [];
+    const stopAll = () => { stops.splice(0).forEach((f) => f()); };
+
+    const card = (gid: string) => {
+      const grp = set.groups[gid];
+      const s = subOf(gid);
+      const any = fbOf(grp.members[0]);
+      const groupMark = any?.groupMark ?? any?.mark;
+      const scoring = rubric
+        ? `<div class="rubric">${rubric.map((c, i) => `<div class="rubric-row"><div class="rubric-text">${esc(c.text)} <span class="muted small">(${c.max})</span></div>${scoreRowHTML(`c${i}`, c.max, any?.rubric?.[i] ?? null, c.text)}</div>`).join('')}
+            <div class="rubric-total">Group mark: <b data-total>${groupMark ?? 0}</b> / ${a.maxMarks}</div></div>`
+        : `<label class="field" style="margin:0;max-width:220px"><span>Group mark (out of ${a.maxMarks})</span><input type="number" data-mark min="0" max="${a.maxMarks}" step="0.5" value="${groupMark ?? ''}" /></label>`;
+      return `<div class="card" data-group="${esc(gid)}" data-learner="${esc(s?.learnerId ?? grp.members[0] ?? '')}">
+        <div class="row"><b style="font-size:1.1rem">${esc(grp.name)}</b><span class="muted small">${grp.members.length} learners</span><span class="spacer"></span>
+          ${s ? `<span class="pill ok">Handed in${s.submittedByName ? ` by ${esc(s.submittedByName.split(' ')[0])}` : ''}, ${fmtDate(s.submittedAt)}</span>${s.late ? ' <span class="pill" style="background:var(--bad-soft);color:var(--bad)">Late</span>' : ''}` : '<span class="pill">Not handed in</span>'}
+          ${marked(gid) ? '<span class="pill ok">Marked</span>' : ''}</div>
+        <div class="group-members">${grp.members.map((uid) => `<span class="group-member">${avatarHTML(grp.names[uid] ?? '?', approvedPhotoOf(uid), 26)}<a class="learner-link" href="/teacher/learner/${encodeURIComponent(uid)}">${esc(grp.names[uid] ?? '')}</a></span>`).join('')}</div>
+        ${s?.text ? `<div class="model" style="margin-top:10px;white-space:pre-wrap">${richText(s.text)}</div>` : ''}
+        ${s?.files.length ? `<div class="row" style="margin-top:10px">${s.files.map((file, i) => `<button class="btn btn-sm" data-file="${i}" type="button">${icon('file', 18)} ${esc(file.name)}</button>`).join('')}</div>` : ''}
+        ${s?.files.some(isTextFile) ? `<div class="code-view" data-codeview="${esc(s.learnerId)}"><p class="muted small">Loading the code...</p></div>` : ''}
+        <details class="group-space-wrap" style="margin-top:10px"><summary><b>Group notes, tasks and messages</b></summary><div data-gspace></div></details>
+        ${s ? `<div class="mark-panel">${scoring}
+          <details style="margin-top:10px" ${grp.members.some((uid) => fbOf(uid)?.adjust) ? 'open' : ''}><summary><b>Adjust a learner's mark</b> <span class="muted small">(optional: for someone who did more or less)</span></summary>
+            <div class="table-wrap"><table class="data adjust-table" data-nocards><tbody>${grp.members.map((uid) => `<tr data-member="${esc(uid)}"><td class="left">${esc(grp.names[uid] ?? '')}</td>
+              <td><input type="number" data-adjust step="0.5" min="-${a.maxMarks}" max="${a.maxMarks}" value="${fbOf(uid)?.adjust ?? 0}" aria-label="Adjustment for ${esc(grp.names[uid] ?? '')}" /></td>
+              <td class="left"><input data-adjnote maxlength="200" placeholder="Note for this learner only" value="${esc(fbOf(uid)?.adjustNote ?? '')}" /></td></tr>`).join('')}</tbody></table></div></details>
+          <label class="field" style="margin:10px 0 0"><span>Comment for the group</span><textarea data-comment rows="2">${esc(any?.comment ?? '')}</textarea></label>
+          ${quickCommentsHTML(!!rubric)}
+          <div class="row" style="margin-top:10px"><button class="btn btn-primary" data-gsave="next" type="button">${marked(gid) ? 'Update and next' : 'Save and next'}</button>
+            <button class="btn" data-gsave="stay" type="button">Save</button><span data-saved class="small"></span></div></div>` : ''}
+      </div>`;
+    };
+
+    const draw = () => {
+      stopAll(); closeRunners();
+      const handed = gids.filter((gid) => subOf(gid));
+      const done = handed.filter(marked).length;
+      const pos = gids.indexOf(current);
+      host.innerHTML = `
+        <button class="btn btn-sm" data-back type="button">← All assignments</button>
+        <div class="page-head" style="margin-top:12px"><h2 style="margin:0">${esc(a.title)}</h2>
+          <span class="muted"><span class="pill accent">Group work</span> ${esc(set.name)} · ${esc(dueText(a))} · ${a.maxMarks} marks</span></div>
+        <details class="card"><summary><b>Instructions${rubric ? ' and marking scheme' : ''}</b></summary><p style="margin:8px 0 0">${richText(a.instructions) || '-'}</p></details>
+        <div class="mark-progress card"><div><b>${done} of ${handed.length}</b> groups marked<span class="muted"> · ${gids.length - handed.length} not handed in</span></div>
+          <div class="progress-bar" aria-hidden="true"><span style="width:${handed.length ? Math.round((done / handed.length) * 100) : 0}%"></span></div>
+          <p class="muted small" style="margin:8px 0 0">One mark for the group goes to every member. Use "Adjust a learner's mark" to give someone more or fewer marks, with a note only they see.</p></div>
+        <div class="row mark-nav"><button class="btn btn-sm" data-go="-1" type="button" ${pos <= 0 ? 'disabled' : ''}>← Previous</button>
+          <span class="muted">Group ${pos + 1} of ${gids.length}</span>
+          <button class="btn btn-sm" data-go="1" type="button" ${pos >= gids.length - 1 ? 'disabled' : ''}>Next →</button></div>
+        ${card(current)}`;
+      // Code files show inline, as for individual work.
+      host.querySelectorAll<HTMLElement>('[data-codeview]').forEach(async (box) => {
+        const s = subs.find((x) => x.assignmentId === a.id && x.learnerId === box.dataset.codeview);
+        if (!s) return;
+        const parts = await Promise.all(s.files.map(async (f) => (isTextFile(f) ? `<div class="row" style="margin-top:8px"><b>${esc(f.name)}</b></div><pre class="lesson-code"><code>${esc(await fetchFileText(f).catch(() => 'Could not open this file.'))}</code></pre>` : '')));
+        box.innerHTML = parts.join('');
+      });
+    };
+
+    const totalOf = (cardEl: HTMLElement) => [...cardEl.querySelectorAll<HTMLElement>('[data-scorerow]')].reduce((t, r) => t + (readScore(r) ?? 0), 0);
+    host.oninput = (e) => { const row = handleScoreInput(e.target as HTMLElement); if (row) { const c = row.closest<HTMLElement>('[data-group]')!; const tt = c.querySelector('[data-total]'); if (tt) tt.textContent = String(totalOf(c)); } };
+    host.onclick = async (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('[data-back]')) { stopAll(); host.onclick = listClick; host.oninput = null; renderList(); return; }
+      const go = t.closest<HTMLElement>('[data-go]')?.dataset.go;
+      if (go) { const i = gids.indexOf(current) + Number(go); if (gids[i]) { current = gids[i]; draw(); window.scrollTo({ top: 0 }); } return; }
+      const scored = handleScoreClick(t);
+      if (scored) { const c = scored.closest<HTMLElement>('[data-group]')!; const tt = c.querySelector('[data-total]'); if (tt) tt.textContent = String(totalOf(c)); return; }
+      if (handleQuickComment(t)) return;
+      const cardEl = t.closest<HTMLElement>('[data-group]');
+      if (!cardEl) return;
+      const gid = cardEl.dataset.group!;
+      const grp = set.groups[gid];
+      const s = subOf(gid);
+      if (t.closest('summary') && t.closest('.group-space-wrap')) {
+        const box = cardEl.querySelector('[data-gspace]') as HTMLElement;
+        if (!box.childElementCount) {
+          const w = works.find((x) => x.groupId === gid);
+          if (w) stops.push(mountGroupSpace(box, w, null, { teacher: true }));
+          else box.innerHTML = '<p class="muted">This group has not opened its group space yet.</p>';
+        }
+        return;
+      }
+      if (t.closest('[data-qcrubric]') && rubric) {
+        const scores = [...cardEl.querySelectorAll<HTMLElement>('[data-scorerow]')].map(readScore);
+        if (scores.some((x) => x === null)) { (cardEl.querySelector('[data-saved]') as HTMLElement).innerHTML = '<span class="mark-bad">Score every line first.</span>'; return; }
+        (cardEl.querySelector('[data-comment]') as HTMLTextAreaElement).value = rubricComment(rubric, scores);
+        return;
+      }
+      const fileBtn = t.closest<HTMLElement>('[data-file]');
+      if (fileBtn && s) { try { await openFile(s.files[Number(fileBtn.dataset.file)]); } catch (ex) { toast((ex as Error).message); } return; }
+      const saveBtn = t.closest<HTMLElement>('[data-gsave]');
+      if (!saveBtn || !s) return;
+      const out = cardEl.querySelector('[data-saved]') as HTMLElement;
+      let groupMark: number; let scores: number[] | undefined;
+      if (rubric) {
+        const got = [...cardEl.querySelectorAll<HTMLElement>('[data-scorerow]')].map(readScore);
+        if (got.some((x) => x === null)) { out.innerHTML = '<span class="mark-bad">Tap a score for every line of the marking scheme.</span>'; return; }
+        scores = got as number[]; groupMark = scores.reduce((x, y) => x + y, 0);
+      } else {
+        const v = (cardEl.querySelector('[data-mark]') as HTMLInputElement).value;
+        groupMark = Number(v);
+        if (v === '' || !(groupMark >= 0 && groupMark <= a.maxMarks)) { out.innerHTML = `<span class="mark-bad">Enter a group mark from 0 to ${a.maxMarks}.</span>`; return; }
+      }
+      const comment = (cardEl.querySelector('[data-comment]') as HTMLTextAreaElement).value.trim();
+      const fbs: Feedback[] = grp.members.map((uid) => {
+        const row = cardEl.querySelector<HTMLElement>(`[data-member="${CSS.escape(uid)}"]`);
+        const adjust = Number((row?.querySelector('[data-adjust]') as HTMLInputElement | null)?.value || 0) || 0;
+        const adjustNote = ((row?.querySelector('[data-adjnote]') as HTMLInputElement | null)?.value ?? '').trim();
+        const mark = Math.min(a.maxMarks, Math.max(0, groupMark + adjust));
+        return { assignmentId: a.id, learnerId: uid, mark, maxMarks: a.maxMarks, comment, markedAt: Date.now(), groupMark, ...(adjust ? { adjust } : {}), ...(adjustNote ? { adjustNote } : {}), ...(scores ? { rubric: scores } : {}) };
+      });
+      saveBtn.setAttribute('disabled', '');
+      try {
+        await Promise.all(fbs.map((f) => saveFeedback(f)));
+        rememberComment(comment);
+        feedback = [...feedback.filter((x) => !(x.assignmentId === a.id && grp.members.includes(x.learnerId))), ...fbs];
+        void import('../firebase/push').then((p) => p.sendAlert({ uids: grp.members }, { title: `Marked: ${a.title}`, body: `Group mark ${groupMark} / ${a.maxMarks}`, url: `/assignments/${a.id}`, tag: `mark-${a.id}` }));
+        if (saveBtn.dataset.gsave === 'next') {
+          const i = gids.indexOf(gid);
+          const next = [...gids.slice(i + 1), ...gids.slice(0, i)].find((x) => subOf(x) && !marked(x));
+          if (next) { current = next; draw(); window.scrollTo({ top: 0 }); toast(`Saved: ${grp.name}, ${groupMark} / ${a.maxMarks}.`); }
+          else { draw(); toast('Every group that handed in is marked. Well done!'); }
+          return;
+        }
+        draw(); toast(`Saved: ${grp.name}. Every member can now see the mark.`);
+      } catch { saveBtn.removeAttribute('disabled'); out.innerHTML = '<span class="mark-bad">Could not save. Check your connection.</span>'; }
+    };
+    draw();
+  };
+
   const listClick = (e: MouseEvent) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-new]')) return renderForm();
@@ -382,7 +535,7 @@ export async function mountTeacherAssignments(host: HTMLElement) {
       // Fetch fresh: learners may have submitted since the list was opened.
       forgetShared();
       host.innerHTML = '<p class="muted">Loading submissions...</p>';
-      void load().then(() => renderMarking(assignments.find((x) => x.id === open)!));
+      void load().then(() => { const a = assignments.find((x) => x.id === open)!; return a.groupSetId ? renderGroupMarking(a) : renderMarking(a); });
     }
   };
 

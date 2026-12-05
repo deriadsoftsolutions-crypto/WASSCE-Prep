@@ -17,6 +17,8 @@ const ACCEPT = 'image/*,application/pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.p
 
 export { richText } from '../lib/richText';
 import { parseRubric } from '../lib/rubric';
+import { groupHeaderHTML, mountGroupSpace } from './groupSpace';
+import type { GroupSet, GroupWork } from '../firebase/groups';
 
 /** The learner's mark for each line of the marking scheme, when the teacher marked with it. */
 function rubricBreakdown(a: Assignment, scores?: number[]): string {
@@ -48,7 +50,7 @@ export async function assignmentsPage(el: HTMLElement): Promise<(() => void) | v
   return classworkPage(el);
 }
 
-export async function assignmentPage(el: HTMLElement, params: Record<string, string>) {
+export async function assignmentPage(el: HTMLElement, params: Record<string, string>): Promise<(() => void) | void> {
   if (needsFirebase(el)) return;
   el.innerHTML = '<p class="muted">Loading...</p>';
   const l = learner()!;
@@ -56,6 +58,19 @@ export async function assignmentPage(el: HTMLElement, params: Record<string, str
     getAssignmentForLearner(params.id).catch(() => null), mySubmission(params.id).catch(() => null), myFeedback(params.id).catch(() => null),
   ]);
   if (!a || !a.published) { el.innerHTML = '<h1>Assignment not found</h1><p><a href="/assignments">Back to assignments</a></p>'; return; }
+
+  // Group work: find this learner's group and open the group's space (firebase/groups.ts).
+  let grp: { set: GroupSet; gid: string; work: GroupWork } | null = null;
+  let notInGroup = false;
+  if (a.groupSetId) {
+    const g = await import('../firebase/groups');
+    try {
+      const set = await g.getGroupSet(a.groupSetId);
+      const mine = set ? g.groupOf(set, l.id) : null;
+      if (set && mine) grp = { set, gid: mine.gid, work: await g.openGroupWork(a, set, mine.gid) };
+      else notInGroup = !!set;
+    } catch (ex) { console.error(ex); el.innerHTML = feedbackHTML('bad', 'Could not open your group.', '<p>Check your internet connection and try again.</p>'); return; }
+  }
 
   const draftKey = `wassce.assignmentDraft.${l.id}.${a.id}`;
   const draft = (() => { try { return JSON.parse(localStorage.getItem(draftKey) ?? 'null') as { text: string; files: SubmittedFile[] } | null; } catch { return null; } })();
@@ -66,29 +81,37 @@ export async function assignmentPage(el: HTMLElement, params: Record<string, str
   };
   const saveDraft = () => { try { localStorage.setItem(draftKey, JSON.stringify({ text: state.text, files: state.files })); } catch { /* ignore */ } };
   const clearDraft = () => { try { localStorage.removeItem(draftKey); } catch { /* ignore */ } };
-  const locked = !!fb;
+  const locked = !!fb || notInGroup;
+  const groupNote = (s: Submission | null) => (s?.submittedByName && grp ? ` by ${s.submittedBy === l.id ? 'you' : esc(s.submittedByName)}` : '');
+  const markText = fb ? (fb.groupMark !== undefined && fb.groupMark !== fb.mark
+    ? `Your teacher marked this: ${fb.mark} / ${fb.maxMarks} (group mark ${fb.groupMark}, ${(fb.adjust ?? 0) > 0 ? '+' : ''}${fb.adjust ?? 0} for you)`
+    : `Your teacher marked this: ${fb.mark} / ${fb.maxMarks}${fb.groupMark !== undefined ? ' (group mark)' : ''}`) : '';
 
   el.innerHTML = `
     <a class="crumb" href="/assignments">← Classwork</a>
     <div class="page-head"><h1>${esc(a.title)}</h1><span class="pill">${a.maxMarks} marks</span></div>
     <p class="muted" style="margin-top:-8px">${esc(dueText(a))}</p>
     ${outsideNotice(a, l, 'assignment')}
-    ${fb ? feedbackHTML(fb.mark >= fb.maxMarks * 0.5 ? 'ok' : 'info', `Your teacher marked this: ${fb.mark} / ${fb.maxMarks}`,
-      `${fb.comment ? `<p style="margin:6px 0 0">${richText(fb.comment)}</p>` : ''}${rubricBreakdown(a, fb.rubric)}`) : ''}
+    ${fb ? feedbackHTML(fb.mark >= fb.maxMarks * 0.5 ? 'ok' : 'info', markText,
+      `${fb.comment ? `<p style="margin:6px 0 0">${richText(fb.comment)}</p>` : ''}${fb.adjustNote ? `<p style="margin:6px 0 0"><b>For you:</b> ${richText(fb.adjustNote)}</p>` : ''}${rubricBreakdown(a, fb.rubric)}`) : ''}
+    ${grp ? groupHeaderHTML(grp.work, l.id) : ''}
+    ${notInGroup ? feedbackHTML('info', 'This is group work, and you are not in a group yet.', '<p style="margin:4px 0 0">Ask your teacher to put you in a group. Then your group can hand in together here.</p>') : ''}
     <div class="card"><h2>Instructions</h2><p style="margin:0">${richText(a.instructions) || '<span class="muted">No instructions.</span>'}</p></div>
     <div class="card">
-      <h2>Your work</h2>
-      <div data-status>${existing ? `<p class="mark-ok" style="margin-top:0">✓ Submitted ${fmtDate(existing.submittedAt)}${existing.late ? ' (late)' : ''}.${locked ? '' : ' You can still change it until your teacher marks it.'}</p>` : ''}</div>
-      ${a.allowText ? `<label class="field"><span>Your answer</span><textarea data-text rows="8" ${locked ? 'disabled' : ''} placeholder="Type your answer here.">${esc(state.text)}</textarea></label>` : ''}
+      <h2>${grp ? "Your group's work" : 'Your work'}</h2>
+      <div data-status>${existing ? `<p class="mark-ok" style="margin-top:0">✓ Submitted${groupNote(existing)} ${fmtDate(existing.submittedAt)}${existing.late ? ' (late)' : ''}.${locked ? '' : ` ${grp ? 'Anyone in your group' : 'You'} can still change it until your teacher marks it.`}</p>` : ''}</div>
+      ${a.allowText ? `<label class="field"><span>${grp ? "Your group's answer" : 'Your answer'}</span><textarea data-text rows="8" ${locked ? 'disabled' : ''} placeholder="Type your answer here.">${esc(state.text)}</textarea></label>` : ''}
       ${a.allowFiles ? `
         <p style="margin-bottom:6px"><b>Files</b> <span class="muted small">Photos of your work, PDF or Word. Up to ${MAX_FILES} files, 10 MB each.</span></p>
         <div data-files></div>
         ${locked ? '' : `<div class="row" style="margin-top:8px"><label class="btn"><input type="file" data-pick accept="${ACCEPT}" multiple hidden />${icon('upload', 20)} Add files or take a photo</label>
-          <a class="btn" href="/python?for=${a.id}">${icon('play', 18)} Write it in Python practice</a></div>
-          <p class="muted small" style="margin:6px 0 0">Writing Python? Use Python practice and press Hand in there. Your code and its output are added here.</p>`}` : ''}
-      ${locked ? '' : `<div class="row" style="margin-top:16px"><button class="btn btn-primary btn-big" data-submit type="button">${existing ? 'Update my submission' : 'Submit'}</button></div>`}
+          ${grp ? '' : `<a class="btn" href="/python?for=${a.id}">${icon('play', 18)} Write it in Python practice</a>`}</div>
+          ${grp ? '' : '<p class="muted small" style="margin:6px 0 0">Writing Python? Use Python practice and press Hand in there. Your code and its output are added here.</p>'}`}` : ''}
+      ${locked ? '' : `<div class="row" style="margin-top:16px"><button class="btn btn-primary btn-big" data-submit type="button">${grp ? (existing ? "Update our group's hand-in" : 'Hand in for my group') : existing ? 'Update my submission' : 'Submit'}</button></div>`}
       <div data-fb></div>
-    </div>`;
+    </div>
+    ${grp ? '<div data-groupspace></div>' : ''}`;
+  const stopGroup = grp ? mountGroupSpace(el.querySelector('[data-groupspace]') as HTMLElement, grp.work, { id: l.id, name: l.name }, { locked: !!fb }) : null;
 
   const filesHost = el.querySelector('[data-files]') as HTMLElement | null;
   const renderFiles = () => {
@@ -145,7 +168,7 @@ export async function assignmentPage(el: HTMLElement, params: Record<string, str
     const t = e.target as HTMLElement;
     const open = t.closest<HTMLElement>('[data-open]');
     if (open) {
-      try { await openFile(state.files[Number(open.dataset.open)]); } catch (err) { toast((err as Error).message); }
+      try { await openFile(state.files[Number(open.dataset.open)], false, grp?.work.id); } catch (err) { toast((err as Error).message); }
       return;
     }
     const rm = t.closest<HTMLElement>('[data-remove]');
@@ -168,17 +191,19 @@ export async function assignmentPage(el: HTMLElement, params: Record<string, str
         text: state.text.trim(), files: state.files, submittedAt: Date.now(), late: !!a.dueAt && Date.now() > a.dueAt, outsideClass: !isForMe(a, l),
       };
       try {
-        await submit(s);
+        if (grp) await (await import('../firebase/groups')).groupSubmit(a, grp.set, grp.gid, l, { text: s.text, files: s.files });
+        else await submit(s);
         refreshDue();
         // Files removed from the earlier submission are no longer needed.
         existing?.files.filter((f) => !s.files.some((x) => x.key === f.key)).forEach((f) => deleteFile(f.key).catch(() => {}));
         clearDraft();
-        toast('Submitted. Well done!');
+        toast(grp ? 'Handed in for your whole group. Well done!' : 'Submitted. Well done!');
         navigate(`/assignments/${a.id}`, true);
       } catch {
         btn.disabled = false;
-        showError('Could not submit. Check your internet connection and try again.');
+        showError(grp ? 'Could not hand in. Check your internet connection. If your teacher has already marked a group-mate, ask your teacher.' : 'Could not submit. Check your internet connection and try again.');
       }
     }
   });
+  return () => stopGroup?.();
 }

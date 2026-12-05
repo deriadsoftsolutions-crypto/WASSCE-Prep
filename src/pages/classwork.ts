@@ -42,7 +42,7 @@ async function testRow(a: Assessment, extra = ''): Promise<Row> {
 async function assignmentRow(a: Assignment, extra = ''): Promise<Row> {
   const w = await myWork();
   const [s, f] = [w.submissions[a.id] ?? null, w.feedback[a.id] ?? null];
-  const base = { href: `/assignments/${a.id}`, icon: 'clip', title: a.title, meta: `Assignment · ${a.maxMarks} marks${extra}` };
+  const base = { href: `/assignments/${a.id}`, icon: 'clip', title: a.title, meta: `${a.groupSetId ? "Group work" : "Assignment"} · ${a.maxMarks} marks${extra}` };
   if (f) return { ...base, pill: pill(`Marked ${f.mark} / ${f.maxMarks}`, 'ok'), done: true, sort: 0 };
   if (s) return { ...base, pill: pill('Handed in', 'ok'), done: true, sort: 0 };
   const lab = dueLabel({ kind: 'assignment', id: a.id, title: a.title, href: '', dueAt: a.dueAt, detail: '' });

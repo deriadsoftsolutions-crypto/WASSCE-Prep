@@ -37,6 +37,8 @@ export interface Assignment {
   allowFiles: boolean;
   /** Where it goes in the learner's portfolio (Ministry sections). Missing = assignments. */
   portfolioSection?: 'assignments' | 'projects';
+  /** Group work: the teacher's group set (groupSets/{id}) this assignment uses; missing = individual work. */
+  groupSetId?: string;
   published: boolean;
   createdAt: number;
 }
@@ -54,6 +56,11 @@ export interface Submission {
   late: boolean;
   /** Handed in by a learner who is not in the class(es) the assignment was set for. */
   outsideClass?: boolean;
+  /** Group work: the group, and the member who handed it in for everyone (firebase/groups.ts). */
+  groupId?: string;
+  groupName?: string;
+  submittedBy?: string;
+  submittedByName?: string;
 }
 
 export interface Feedback {
@@ -65,6 +72,10 @@ export interface Feedback {
   markedAt: number;
   /** Score for each line of the marking scheme, when it was marked with the rubric. */
   rubric?: number[];
+  /** Group work: the group's mark, and this learner's adjustment to it (mark = groupMark + adjust). */
+  groupMark?: number;
+  adjust?: number;
+  adjustNote?: string;
 }
 
 export const classKey = (c: string) => c.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -97,7 +108,7 @@ export async function saveAssignment(a: Omit<Assignment, 'id' | 'createdAt'> & {
   const ref = a.id ? doc(db, 'assignments', a.id) : doc(collection(db, 'assignments'));
   const data: Omit<Assignment, 'id'> = {
     title: a.title, instructions: a.instructions, classKey: a.classKey, className: a.className, classIds: a.classIds ?? (a.classKey ? [a.classKey] : []), unitId: a.unitId ?? '', lessonId: a.lessonId ?? '', dueAt: a.dueAt,
-    maxMarks: a.maxMarks, allowText: a.allowText, allowFiles: a.allowFiles, portfolioSection: a.portfolioSection ?? 'assignments', published: a.published,
+    maxMarks: a.maxMarks, allowText: a.allowText, allowFiles: a.allowFiles, portfolioSection: a.portfolioSection ?? 'assignments', published: a.published, ...(a.groupSetId ? { groupSetId: a.groupSetId } : {}),
     createdAt: a.createdAt ?? Date.now(),
   };
   await setDoc(ref, data);
@@ -219,10 +230,11 @@ export async function deleteFile(key: string): Promise<void> {
 }
 
 /** Open a stored file in a new tab (the request must carry the sign-in token, so we fetch it first). */
-export async function openFile(f: SubmittedFile, download = false): Promise<void> {
+/** `group`: a group-mate's file on a group assignment (the group's work id, firebase/groups.ts). */
+export async function openFile(f: SubmittedFile, download = false, group?: string): Promise<void> {
   const win = download ? null : window.open('', '_blank');
   try {
-    const res = await fetch(`/api/file?key=${encodeURIComponent(f.key)}`, { headers: { Authorization: `Bearer ${await token()}` } });
+    const res = await fetch(`/api/file?key=${encodeURIComponent(f.key)}${group ? `&group=${encodeURIComponent(group)}` : ''}`, { headers: { Authorization: `Bearer ${await token()}` } });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not open the file.');
     const url = URL.createObjectURL(await res.blob());
     if (win) win.location.href = url;
