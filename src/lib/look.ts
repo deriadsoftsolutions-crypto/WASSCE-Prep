@@ -6,7 +6,7 @@
 import { liquid } from './liquidNav';
 
 export type Look = 'code' | 'glass' | 'normal';
-const KEY = 'wassce.look';
+const KEY = 'wassce.look2';
 const LOOKS: [Look, string, string][] = [
   ['code', 'Code', 'Glass panels over a white page with faint Python code and a green and gold glow.'],
   ['glass', 'Glass', 'Glass panels over a soft green and gold glow, without the code.'],

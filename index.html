@@ -16,8 +16,10 @@
         // Look of the site (My profile): "code" (default: glass over white with faint code), "glass", or "normal" (plain).
         // ?look=... also sets it for this device.
         var q = new URLSearchParams(location.search).get('look');
-        if (q) localStorage.setItem('wassce.look', q);
-        var look = q || localStorage.getItem('wassce.look') || 'code';
+        // Choices saved while the new look was only a preview are dropped, so every device starts on the new look.
+        localStorage.removeItem('wassce.look');
+        if (q) localStorage.setItem('wassce.look2', q);
+        var look = q || localStorage.getItem('wassce.look2') || 'code';
         if (look === 'glass' || look === 'code') document.documentElement.dataset.look = 'glass';
         if (look === 'code') document.documentElement.dataset.bg = 'code';
       } catch (e) {}
