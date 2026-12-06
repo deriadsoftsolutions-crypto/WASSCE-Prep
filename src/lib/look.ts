@@ -5,10 +5,11 @@
  */
 import { liquid } from './liquidNav';
 
-export type Look = 'code' | 'glass' | 'normal';
+export type Look = 'code' | 'circuit' | 'glass' | 'normal';
 const KEY = 'wassce.look2';
 const LOOKS: [Look, string, string][] = [
   ['code', 'Code', 'Glass panels over a white page with faint Python code and a green and gold glow.'],
+  ['circuit', 'Circuit', 'Glass panels over a light blue picture of an Arduino board, sensor, servo, LEDs and circuit lines.'],
   ['glass', 'Glass', 'Glass panels over a soft green and gold glow, without the code.'],
   ['normal', 'Plain', 'Solid panels, no see-through effects. Best for older or slower phones.'],
 ];
@@ -16,14 +17,14 @@ const LOOKS: [Look, string, string][] = [
 export function currentLook(): Look {
   let v: string | null = null;
   try { v = localStorage.getItem(KEY); } catch { /* ignore */ }
-  return v === 'glass' || v === 'normal' ? v : 'code';
+  return v === 'glass' || v === 'normal' || v === 'circuit' ? v : 'code';
 }
 
 export function setLook(look: Look): void {
   try { localStorage.setItem(KEY, look); } catch { /* ignore */ }
   const root = document.documentElement;
   if (look === 'normal') delete root.dataset.look; else root.dataset.look = 'glass';
-  if (look === 'code') root.dataset.bg = 'code'; else delete root.dataset.bg;
+  if (look === 'code' || look === 'circuit') root.dataset.bg = look; else delete root.dataset.bg;
   liquid(document.querySelector('.mainnav'), 'main', 'a.active');
   liquid(document.querySelector('.t-menu'), 'teacher', ':scope > [aria-current="page"]');
 }

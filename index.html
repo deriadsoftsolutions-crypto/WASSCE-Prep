@@ -20,8 +20,8 @@
         localStorage.removeItem('wassce.look');
         if (q) localStorage.setItem('wassce.look2', q);
         var look = q || localStorage.getItem('wassce.look2') || 'code';
-        if (look === 'glass' || look === 'code') document.documentElement.dataset.look = 'glass';
-        if (look === 'code') document.documentElement.dataset.bg = 'code';
+        if (look === 'glass' || look === 'code' || look === 'circuit') document.documentElement.dataset.look = 'glass';
+        if (look === 'code' || look === 'circuit') document.documentElement.dataset.bg = look;
       } catch (e) {}
     </script>
   </head>
