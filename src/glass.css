@@ -244,3 +244,44 @@
 @media (prefers-reduced-transparency: reduce) { :root[data-bg='code'] body::before { opacity: 0.06; } }
 /* On phones the headings sit right on the code, so it is fainter there. */
 @media (max-width: 700px) { :root[data-bg='code'] body::before { opacity: 0.09; background-size: 620px auto; } }
+
+/*
+ * Liquid tab indicator (src/lib/liquidNav.ts): no green block behind the open tab. A clear glass lens sits under
+ * it and flows to the next tab like a water drop; the open tab's label and icon turn green.
+ */
+:root[data-look='glass'] .mainnav,
+:root[data-look='glass'] .t-menu { position: relative; }
+@media (max-width: 1023px) { :root[data-look='glass'] .mainnav { position: fixed; } }
+:root[data-look='glass'] .liquid-lens {
+  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.55));
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 6px 18px rgba(19, 35, 58, 0.16), 0 1px 2px rgba(19, 35, 58, 0.10),
+    inset 0 1px 1px #fff, inset 0 -3px 8px rgba(0, 107, 63, 0.10);
+  -webkit-backdrop-filter: blur(6px) saturate(190%); backdrop-filter: blur(6px) saturate(190%);
+  will-change: transform, width, height;
+}
+:root[data-look='glass'] .t-menu .liquid-lens { border-radius: 14px; }
+@media (max-width: 1023px) { :root[data-look='glass'] .mainnav .liquid-lens { border-radius: 22px; } }
+:root[data-look='glass'] .mainnav a,
+:root[data-look='glass'] .t-menu > button { position: relative; z-index: 1; transition: color 0.25s ease; }
+:root[data-look='glass'] .mainnav a.active,
+:root[data-look='glass'] .t-menu > button[aria-current='page'] {
+  background: transparent !important; box-shadow: none !important; color: var(--primary); font-weight: 700;
+}
+:root[data-look='glass'] .mainnav a .ico { transition: transform 0.2s ease; }
+:root[data-look='glass'] .mainnav a:active .ico { transform: scale(0.88); }
+:root[data-look='glass'] .mainnav a.active .ico { transform: translateY(-1px); }
+@media (prefers-color-scheme: dark) {
+  :root[data-look='glass']:not([data-theme='light']) .liquid-lens {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.07));
+    border-color: rgba(255, 255, 255, 0.24);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.35), inset 0 -3px 8px rgba(61, 190, 132, 0.12);
+  }
+}
+:root[data-look='glass'][data-theme='dark'] .liquid-lens {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.07));
+  border-color: rgba(255, 255, 255, 0.24);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.35), inset 0 -3px 8px rgba(61, 190, 132, 0.12);
+}

@@ -6,6 +6,7 @@ import { addRevealToggles, confirmDialog, downloadText, toast } from '../lib/ui'
 import { getSettings, saveSettings } from '../lib/settings';
 import { storage, usingFirebase } from '../storage';
 import { computeProgress } from '../storage/progress';
+import { followResizes, liquid } from '../lib/liquidNav';
 import { learner, refreshLearner } from '../lib/session';
 import * as acct from '../firebase/account';
 import { auth } from '../firebase/app';
@@ -88,6 +89,8 @@ async function renderDashboard(el: HTMLElement) {
   const body = el.querySelector('[data-tabbody]') as HTMLElement;
   // Phones: the section menu is one sideways-scrolling row; bring the open section into view.
   el.querySelector<HTMLElement>('.t-menu [aria-current="page"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  liquid(el.querySelector('.t-menu'), 'teacher', ':scope > [aria-current="page"]');
+  followResizes(el.querySelector('.t-menu'), 'teacher', ':scope > [aria-current="page"]');
   el.onclick = async (e) => {
     const t = e.target as HTMLElement;
     const next = t.closest<HTMLElement>('[data-tab]')?.dataset.tab;

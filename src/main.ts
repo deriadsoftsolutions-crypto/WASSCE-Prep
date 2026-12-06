@@ -24,6 +24,7 @@ import { learnPage, unitPage, wasscePage } from './pages/learn';
 import { initPWA } from './lib/pwa';
 import { icon } from './lib/icons';
 import { dueWork } from './lib/due';
+import { followResizes } from './lib/liquidNav';
 
 function initTheme() {
   const btn = document.getElementById('theme-toggle')!;
@@ -84,6 +85,7 @@ async function boot() {
   (document.querySelector('[data-nav="learn"]') as HTMLElement).hidden = !usingFirebase;
   (document.querySelector('[data-nav="portfolio"]') as HTMLElement).hidden = !usingFirebase;
   initNav();
+  followResizes(document.querySelector('.mainnav'), 'main', 'a.active');
   phoneHelpers(document.getElementById('app')!);
   route('/', homePage, 'home');
   route('/topic/:id', topicPage, 'wassce');

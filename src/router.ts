@@ -1,3 +1,5 @@
+import { liquid } from './lib/liquidNav';
+
 export type Cleanup = (() => void) | void;
 export type RouteHandler = (el: HTMLElement, params: Record<string, string>) => Cleanup | Promise<Cleanup>;
 
@@ -59,6 +61,7 @@ export async function render(opts: { keepScroll?: boolean } = {}) {
       r.keys.forEach((k, i) => (params[k] = decodeURIComponent(m[i + 1])));
       nav = r.nav ?? '';
       document.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === nav));
+      liquid(document.querySelector('.mainnav'), 'main', 'a.active');
       cleanup = await r.handler(page, params);
       app.style.minHeight = '';
       // Jump to #section if the link asked for one, otherwise start at the top.
@@ -70,6 +73,7 @@ export async function render(opts: { keepScroll?: boolean } = {}) {
     }
   }
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.remove('active'));
+  liquid(document.querySelector('.mainnav'), 'main', 'a.active');
   cleanup = await notFound(page, {});
 }
 
