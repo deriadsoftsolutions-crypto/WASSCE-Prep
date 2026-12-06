@@ -2,6 +2,7 @@ import '@fontsource/atkinson-hyperlegible/latin-400.css';
 import '@fontsource/atkinson-hyperlegible/latin-700.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import './styles.css';
+import './glass.css';
 import { route, startRouter, render, navigate, refreshIfIdle } from './router';
 import { avatarHTML } from './lib/avatar';
 import { esc } from './lib/dom';

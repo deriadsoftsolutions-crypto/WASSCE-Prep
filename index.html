@@ -13,6 +13,11 @@
       try {
         var t = localStorage.getItem('wassce.theme');
         if (t) document.documentElement.dataset.theme = t;
+        // Optional "liquid glass" look: ?look=glass turns it on for this device, ?look=normal turns it off.
+        var q = new URLSearchParams(location.search).get('look');
+        if (q) localStorage.setItem('wassce.look', q);
+        var look = q || localStorage.getItem('wassce.look');
+        if (look === 'glass') document.documentElement.dataset.look = 'glass';
       } catch (e) {}
     </script>
   </head>
