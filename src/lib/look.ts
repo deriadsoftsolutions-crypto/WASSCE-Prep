@@ -1,15 +1,15 @@
 /**
- * The site's look, chosen per device in My profile: "code" (glass over a white page with faint code, the default),
+ * The site's look, chosen per device in My profile: "circuit" (glass over a picture of robotics parts, the default), "code" (glass over a white page with faint code),
  * "glass" (glass over the green and gold glow) or "normal" (plain solid panels, lightest for old phones).
  * index.html applies the saved choice before the page draws; this changes it while the page is open.
  */
 import { liquid } from './liquidNav';
 
 export type Look = 'code' | 'circuit' | 'glass' | 'normal';
-const KEY = 'wassce.look2';
+const KEY = 'wassce.look3';
 const LOOKS: [Look, string, string][] = [
-  ['code', 'Code', 'Glass panels over a white page with faint Python code and a green and gold glow.'],
   ['circuit', 'Circuit', 'Glass panels over a light blue picture of an Arduino board, sensor, servo, LEDs and circuit lines.'],
+  ['code', 'Code', 'Glass panels over a white page with faint Python code and a green and gold glow.'],
   ['glass', 'Glass', 'Glass panels over a soft green and gold glow, without the code.'],
   ['normal', 'Plain', 'Solid panels, no see-through effects. Best for older or slower phones.'],
 ];
@@ -17,7 +17,7 @@ const LOOKS: [Look, string, string][] = [
 export function currentLook(): Look {
   let v: string | null = null;
   try { v = localStorage.getItem(KEY); } catch { /* ignore */ }
-  return v === 'glass' || v === 'normal' || v === 'circuit' ? v : 'code';
+  return v === 'glass' || v === 'normal' || v === 'code' ? v : 'circuit';
 }
 
 export function setLook(look: Look): void {
@@ -38,7 +38,7 @@ export function lookCardHTML(): string {
       <div class="look-choices">${LOOKS.map(([id, name, about]) => `
         <label class="look-choice"><input type="radio" name="look" value="${id}" ${id === now ? 'checked' : ''} />
           <span class="look-swatch look-${id}" aria-hidden="true"></span>
-          <span><b>${name}</b>${id === 'code' ? ' <span class="pill">Default</span>' : ''}<br><span class="small muted">${about}</span></span>
+          <span><b>${name}</b>${id === 'circuit' ? ' <span class="pill">Default</span>' : ''}<br><span class="small muted">${about}</span></span>
         </label>`).join('')}
       </div>
     </section>`;

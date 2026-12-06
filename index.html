@@ -13,13 +13,13 @@
       try {
         var t = localStorage.getItem('wassce.theme');
         if (t) document.documentElement.dataset.theme = t;
-        // Look of the site (My profile): "code" (default: glass over white with faint code), "glass", or "normal" (plain).
+        // Look of the site (My profile): "circuit" (default: glass over a robotics-parts picture), "code", "glass", or "normal" (plain).
         // ?look=... also sets it for this device.
         var q = new URLSearchParams(location.search).get('look');
         // Choices saved while the new look was only a preview are dropped, so every device starts on the new look.
-        localStorage.removeItem('wassce.look');
-        if (q) localStorage.setItem('wassce.look2', q);
-        var look = q || localStorage.getItem('wassce.look2') || 'code';
+        localStorage.removeItem('wassce.look'); localStorage.removeItem('wassce.look2');
+        if (q) localStorage.setItem('wassce.look3', q);
+        var look = q || localStorage.getItem('wassce.look3') || 'circuit';
         if (look === 'glass' || look === 'code' || look === 'circuit') document.documentElement.dataset.look = 'glass';
         if (look === 'code' || look === 'circuit') document.documentElement.dataset.bg = look;
       } catch (e) {}
