@@ -1110,3 +1110,16 @@ a.learner-link:hover { text-decoration-color: var(--primary); }
   body, main { background: #fff !important; }
   .slips { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- My profile: look of the site ---------- */
+.look-choices { display: grid; gap: 10px; }
+.look-choice { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 14px; cursor: pointer; min-height: 56px; }
+.look-choice:has(input:checked) { border-color: var(--primary); }
+.look-choice input { width: 20px; height: 20px; flex: none; accent-color: var(--primary); }
+.look-swatch { flex: none; width: 64px; height: 44px; border-radius: 10px; border: 1px solid var(--line); position: relative; overflow: hidden; }
+.look-swatch::after { content: ''; position: absolute; left: 10px; right: 10px; top: 12px; height: 20px; border-radius: 6px; background: rgba(255, 255, 255, 0.7); border: 1px solid rgba(255, 255, 255, 0.95); box-shadow: 0 2px 6px rgba(19, 35, 58, 0.15); }
+.look-code { background: radial-gradient(60px 40px at 0 0, rgba(0, 107, 63, 0.35), transparent), radial-gradient(60px 40px at 100% 0, rgba(245, 183, 0, 0.35), transparent),
+  repeating-linear-gradient(180deg, transparent 0 5px, rgba(19, 35, 58, 0.18) 5px 6px, transparent 6px 8px), #fff; }
+.look-glass { background: radial-gradient(60px 40px at 0 0, rgba(0, 107, 63, 0.45), transparent), radial-gradient(60px 40px at 100% 30%, rgba(245, 183, 0, 0.45), transparent), radial-gradient(60px 40px at 30% 100%, rgba(19, 138, 116, 0.4), transparent), #EEF3EE; }
+.look-normal { background: var(--bg, #F4F6F8); }
+.look-normal::after { background: var(--surface, #fff); border-color: var(--ink); box-shadow: none; }

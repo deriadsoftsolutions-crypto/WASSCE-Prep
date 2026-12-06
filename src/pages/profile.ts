@@ -8,6 +8,7 @@ import { getPhoto, photoFromFile, submitPhoto, type PhotoDoc } from '../firebase
 import { changePin, isTeacher } from '../firebase/account';
 import { getMeta } from '../firebase/portfolio';
 import type { Learner } from '../types';
+import { lookCardHTML, mountLookCard } from '../lib/look';
 
 const STATUS: Record<string, string> = { building: 'Building', 'handed-in': 'Handed in', returned: 'Returned for changes', marked: 'Marked' };
 
@@ -17,8 +18,10 @@ export async function profilePage(el: HTMLElement) {
   el.innerHTML = '<div class="skel"><span class="tall"></span><span></span></div>';
   if (await isTeacher().catch(() => false)) {
     el.innerHTML = `<h1>My profile</h1><div class="card"><p style="margin-top:0"><b>${esc(l.name)}</b>, teacher account.</p>
-      <div class="row"><a class="btn" href="/teacher">Teacher dashboard</a><button class="btn" data-act="signout" type="button">Sign out</button></div></div>`;
+      <div class="row"><a class="btn" href="/teacher">Teacher dashboard</a><button class="btn" data-act="signout" type="button">Sign out</button></div></div>
+      ${lookCardHTML()}`;
     el.querySelector('[data-act=signout]')!.addEventListener('click', () => void signOutOrSwitch());
+    mountLookCard(el);
     return;
   }
   const year = l.year ?? 1;
@@ -76,6 +79,7 @@ export async function profilePage(el: HTMLElement) {
       </div>
       <div class="row"><button class="btn btn-primary" data-pinsave type="button">Change PIN</button><span data-pinmsg class="small"></span></div>
     </form>
+    ${lookCardHTML()}
     <section class="card">
       <h2>Sign out</h2>
       <p style="margin-top:-4px">On a shared tablet, sign out when you finish.</p>
@@ -83,6 +87,7 @@ export async function profilePage(el: HTMLElement) {
     </section>`;
 
   void mountDetails(el.querySelector('[data-details]') as HTMLElement, l, details);
+  mountLookCard(el);
   const status = el.querySelector('[data-photostatus]') as HTMLElement;
   const err = el.querySelector('[data-photoerr]') as HTMLElement;
   el.addEventListener('change', async (e) => {
