@@ -14,7 +14,7 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function boxOf(nav: HTMLElement, item: HTMLElement): Box {
   const n = nav.getBoundingClientRect(), r = item.getBoundingClientRect();
-  return { x: r.left - n.left + nav.scrollLeft, y: r.top - n.top + nav.scrollTop, w: r.width, h: r.height };
+  return { x: r.left - n.left - nav.clientLeft + nav.scrollLeft, y: r.top - n.top - nav.clientTop + nav.scrollTop, w: r.width, h: r.height };
 }
 const frame = (b: Box) => ({ transform: `translate(${b.x}px, ${b.y}px)`, width: `${b.w}px`, height: `${b.h}px` });
 
@@ -54,9 +54,25 @@ export function liquid(nav: HTMLElement | null, key: string, activeSel: string):
   );
 }
 
-/** Keep the lens under the active item when the menu changes size (rotating a phone, links appearing). */
+/**
+ * Keep the lens under the active item when the menu or any item in it changes size: rotating a phone, links
+ * appearing, or a count such as "1 open" filling in after the menu is drawn (which pushes the later items along).
+ */
 export function followResizes(nav: HTMLElement | null, key: string, activeSel: string): void {
   if (!nav || typeof ResizeObserver === 'undefined') return;
   let first = true; // the observer also calls back once at the start: that one must not stop the flow
-  new ResizeObserver(() => { if (first) { first = false; return; } last.delete(key); liquid(nav, key, activeSel); }).observe(nav);
+  let queued = false;
+  const settle = () => {
+    queued = false;
+    if (!nav.isConnected) { ro.disconnect(); return; }
+    const flowing = nav.querySelector<HTMLElement>(':scope > .liquid-lens')?.getAnimations() ?? [];
+    if (flowing.length) { void Promise.all(flowing.map((a) => a.finished.catch(() => null))).then(settle); return; }
+    last.delete(key); liquid(nav, key, activeSel);
+  };
+  const ro = new ResizeObserver(() => {
+    if (first) { first = false; return; }
+    if (!queued) { queued = true; requestAnimationFrame(settle); }
+  });
+  ro.observe(nav);
+  for (const child of Array.from(nav.children)) if (!child.classList.contains('liquid-lens')) ro.observe(child);
 }
