@@ -296,6 +296,39 @@ service cloud.firestore {
       allow create, update: if signedIn() && myClassIs(classId) && ownBirthdayOnly();
     }
 
+    // Class chat: one room per class. The room document holds the teacher's settings (closed, chat hours in
+    // Ghana time = UTC, muted learners); with no document the room is open all day. Learners read and write only
+    // their own class's room, under their approved name. Teachers read and write every room and delete any message.
+    match /chatRooms/{classId} {
+      function roomPath() { return /databases/$(database)/documents/chatRooms/$(classId); }
+      function roomOk(r, uid) {
+        return r.get('closed', false) != true
+          && !(uid in r.get('muted', {}))
+          && request.time.hours() >= r.get('fromHour', 0)
+          && request.time.hours() < r.get('toHour', 24);
+      }
+      function roomLets(uid) {
+        return !exists(roomPath()) || roomOk(get(roomPath()).data, uid);
+      }
+      allow read: if isTeacher() || (signedIn() && myClassIs(classId));
+      allow write: if isTeacher();
+      match /messages/{mid} {
+        allow read: if isTeacher() || (signedIn() && myClassIs(classId));
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'at', 'teacher'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
+          && request.resource.data.at == request.time
+          && (isTeacher()
+              || (myClassIs(classId) && !('teacher' in request.resource.data)
+                  && request.resource.data.name == get(/databases/$(database)/documents/learners/$(request.auth.uid)).data.name
+                  && roomLets(request.auth.uid)));
+        allow update: if false;
+        allow delete: if isTeacher() || (signedIn() && resource.data.uid == request.auth.uid);
+      }
+    }
+
     // Notices from the teacher. Learners get them through the catalog; teachers manage them here.
     match /notices/{id} {
       allow read: if signedIn();

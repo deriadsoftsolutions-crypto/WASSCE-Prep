@@ -79,6 +79,7 @@ export async function mountTeacherClasses(host: HTMLElement, onChange: () => voi
                 <span class="muted small">${m.length} learner${m.length === 1 ? '' : 's'}</span>
                 <button class="btn btn-sm" data-import type="button">Add learners from a class list</button>
                 <a class="btn btn-sm" href="/teacher/slips/${encodeURIComponent(c.id)}">PIN slips</a>
+                <a class="btn btn-sm" href="/teacher/chat/${encodeURIComponent(c.id)}">Class chat</a>
                 <button class="btn btn-sm" data-editc type="button">Rename or change year</button>
                 <button class="btn btn-sm" data-retire type="button">${c.retired ? 'Bring back' : 'Retire'}</button></div>
               ${m.length ? `<details style="margin-top:6px"><summary class="small">Learners in ${esc(c.name)}</summary>

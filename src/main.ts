@@ -101,6 +101,8 @@ async function boot() {
   route('/assignments/:id', assignmentPage, 'assignments');
   route('/tests/:id', testPage, 'assignments');
   route('/lessons/:id', lessonPage, 'assignments');
+  route('/chat', async (el) => (await import('./pages/chat')).chatPage(el), 'assignments');
+  route('/teacher/chat/:classId', async (el, p) => (await import('./pages/chat')).teacherChatPage(el, p), 'teacher');
   route('/questions', async (el) => (await import('./pages/questions')).questionsPage(el), 'assignments');
   route('/notifications', async (el) => (await import('./pages/notifications')).notificationsPage(el));
   route('/study/:id', async (el, p) => (await import('./pages/study')).studyPage(el, p), 'learn');
