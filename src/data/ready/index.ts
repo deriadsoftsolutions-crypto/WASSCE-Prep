@@ -11,11 +11,12 @@ import * as python4 from './python-4';
 import * as fa1Key from './fa1-key';
 import * as society1 from './society-1';
 import * as society2 from './society-2';
+import { stem2ClassTest1 } from './stem2-class-test-1';
 export type { ReadyAssignment, ReadyLesson, ReadyTest } from './types';
 import type { ReadyAssignment, ReadyLesson, ReadyTest } from './types';
 
 export const READY_LESSONS: ReadyLesson[] = [python1.lesson, python2.lesson, python3.lesson, python4.lesson, society1.lesson, society2.lesson];
-export const READY_TESTS: ReadyTest[] = [python1.test, python2.test, fa1Key.keyWritten, python3.test, python4.test, python4.keyCase, society1.test, society2.test];
+export const READY_TESTS: ReadyTest[] = [python1.test, python2.test, fa1Key.keyWritten, python3.test, python4.test, python4.keyCase, society1.test, society2.test, stem2ClassTest1];
 export const READY_ASSIGNMENTS: ReadyAssignment[] = [python1.practical, python2.practical, fa1Key.keyPractical, python3.practical, python4.practical, society1.presentation, society1.edubot, society1.article, society2.research, society2.application, society2.trends];
 
 /** "STEM 3, 3.3.2 Robot programming" style heading for a unit, from the curriculum. */
