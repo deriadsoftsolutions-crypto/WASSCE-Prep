@@ -22,6 +22,8 @@ export interface ReadyTest extends Placed, FollowsLesson {
   when: string;
   instructions: string;
   timeLimitMin: number;
+  /** Optional fixed closing time (ISO), filled in when the teacher adds the test */
+  closesAt?: string;
   showResults: ShowResults;
   portfolioSection: 'tests' | 'semester';
   questions: Question[];

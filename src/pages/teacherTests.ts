@@ -85,7 +85,7 @@ export async function mountTeacherTests(host: HTMLElement) {
         void (async () => {
           try {
             const id = await saveAssessment({
-              title: r.title, instructions: r.instructions, classIds: [yearToken(r.year)], ...legacyClassFields([yearToken(r.year)], classes), ...readyPlacement(r, lessons, READY_LESSONS.find((x) => x.key === r.lessonKey)?.title), opensAt: null, closesAt: null,
+              title: r.title, instructions: r.instructions, classIds: [yearToken(r.year)], ...legacyClassFields([yearToken(r.year)], classes), ...readyPlacement(r, lessons, READY_LESSONS.find((x) => x.key === r.lessonKey)?.title), opensAt: null, closesAt: r.closesAt ? Date.parse(r.closesAt) : null,
               timeLimitMin: r.timeLimitMin, showResults: r.showResults, portfolioSection: r.portfolioSection, published: false,
             }, r.questions, r.answers);
             toast(`Added as a draft for all of STEM ${r.year}. Choose the class and dates, then publish.`);
