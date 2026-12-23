@@ -41,32 +41,49 @@ export async function unreadCount(): Promise<number> {
 }
 
 interface TeacherItem { title: string; body: string; href: string; count: number; icon: string }
-/** The teacher's "needs attention" list (counts). */
-export async function teacherItems(): Promise<TeacherItem[]> {
-  const [asg, tst, cls, ph] = await Promise.all([import('../firebase/assignments'), import('../firebase/assessments'), import('../firebase/classes'), import('../firebase/profilePhoto')]);
-  const [{ subs, feedback }, tdata, classes, learners, photos] = await Promise.all([
-    asg.allSubmissions(), tst.allAttempts(), cls.listClasses().catch(() => []), asg.listLearners(), ph.allPhotos().catch(() => []),
+
+/** The last list, kept on the device so the page and the bell show it at once while a fresh one loads. */
+const TEACHER_KEY = 'wassce.teacherItems.v1';
+export function cachedTeacherItems(): { at: number; items: TeacherItem[] } | null {
+  try { const c = JSON.parse(localStorage.getItem(TEACHER_KEY) ?? 'null') as { at: number; items: TeacherItem[] } | null; return c?.items ? c : null; } catch { return null; }
+}
+
+let inFlight: Promise<TeacherItem[]> | null = null;
+/** The teacher's "needs attention" list (counts). Every list is fetched at the same time. */
+export function teacherItems(): Promise<TeacherItem[]> {
+  inFlight ??= teacherItemsNow().finally(() => { inFlight = null; });
+  return inFlight;
+}
+
+async function teacherItemsNow(): Promise<TeacherItem[]> {
+  const [asg, tst, cls, ph, bd, lb, gr, qs] = await Promise.all([
+    import('../firebase/assignments'), import('../firebase/assessments'), import('../firebase/classes'), import('../firebase/profilePhoto'),
+    import('../firebase/birthdays'), import('../lib/birthdays'), import('../firebase/groups'), import('../firebase/questions'),
   ]);
-  const toMark = subs.filter((s) => !feedback.some((f) => f.assignmentId === s.assignmentId && f.learnerId === s.learnerId)).length;
-  const tests = await tst.listAssessments();
+  const [{ subs, feedback }, tdata, classes, learners, photos, tests, allBdays, shares, questions] = await Promise.all([
+    asg.allSubmissions(), tst.allAttempts(), cls.listClasses().catch(() => []), asg.listLearners(), ph.allPhotos().catch(() => []),
+    tst.listAssessments(), bd.allBirthdays().catch(() => ({})), gr.shareRequests().catch(() => []), qs.allQuestions().catch(() => []),
+  ]);
+  const marked = new Set(feedback.map((f) => `${f.assignmentId}/${f.learnerId}`));
+  const toMark = subs.filter((s) => !marked.has(`${s.assignmentId}/${s.learnerId}`)).length;
   const shortTests = new Set(tests.filter((t) => t.showResults === 'teacher').map((t) => t.id));
-  const toRelease = tdata.attempts.filter((a) => shortTests.has(a.assessmentId) && !tdata.results.some((r) => r.assessmentId === a.assessmentId && r.learnerId === a.learnerId)).length;
+  const released = new Set(tdata.results.map((r) => `${r.assessmentId}/${r.learnerId}`));
+  const toRelease = tdata.attempts.filter((a) => shortTests.has(a.assessmentId) && !released.has(`${a.assessmentId}/${a.learnerId}`)).length;
   const waiting = photos.filter((p) => p.pending).length + learners.filter((l) => l.pendingName).length;
   // Birthdays today, across the school (only learners who chose to share).
-  const { allBirthdays } = await import('../firebase/birthdays');
-  const { isBirthdayToday } = await import('../lib/birthdays');
-  const bdays = Object.entries(await allBirthdays().catch(() => ({}))).flatMap(([cid, list]) => Object.values(list).filter((e) => e?.md && isBirthdayToday(e.md)).map((e) => `${e.name} (${classes.find((c) => c.id === cid)?.name ?? cid})`));
+  const bdays = Object.entries(allBdays).flatMap(([cid, list]) => Object.values(list).filter((e) => e?.md && lb.isBirthdayToday(e.md)).map((e) => `${e.name} (${classes.find((c) => c.id === cid)?.name ?? cid})`));
   const toPlace = classes.length ? cls.unmatched(learners, classes).length : 0;
   const items: TeacherItem[] = [
     { title: 'Hand-ins waiting for a mark', body: 'Open Assignments, then Mark.', href: '/teacher#assignments', count: toMark, icon: 'clip' },
     { title: 'Test answers to check and release', body: 'Tests where you release results yourself.', href: '/teacher#tests', count: toRelease, icon: 'test' },
     { title: 'Photos and names to approve', body: 'Open Photos and names.', href: '/teacher#photos', count: waiting, icon: 'camera' },
-    { title: 'Group work asking to be shared', body: 'Groups want their work in the class gallery. Open the group assignment to approve.', href: '/teacher#assignments', count: (await import('../firebase/groups').then((g) => g.shareRequests()).catch(() => [])).length, icon: 'teacher' },
-    { title: 'Questions waiting for an answer', body: 'Open Questions.', href: '/teacher#questions', count: (await import('../firebase/questions').then((q) => q.allQuestions()).catch(() => [])).filter((q) => q.status === 'open').length, icon: 'hint' },
+    { title: 'Group work asking to be shared', body: 'Groups want their work in the class gallery. Open the group assignment to approve.', href: '/teacher#assignments', count: shares.length, icon: 'teacher' },
+    { title: 'Questions waiting for an answer', body: 'Open Questions.', href: '/teacher#questions', count: questions.filter((q) => q.status === 'open').length, icon: 'hint' },
     { title: 'Birthdays today', body: bdays.join(', '), href: '/notifications', count: bdays.length, icon: 'cake' },
     { title: 'Learners to place in a class', body: 'They typed their class before classes were fixed.', href: '/teacher#classes', count: toPlace, icon: 'teacher' },
-  ];
-  return items.filter((x) => x.count > 0);
+  ].filter((x) => x.count > 0);
+  try { localStorage.setItem(TEACHER_KEY, JSON.stringify({ at: Date.now(), items })); } catch { /* private mode */ }
+  return items;
 }
 
 const KIND_ICON: Record<Note['kind'], string> = { notice: 'megaphone', new: 'book', due: 'clock', marked: 'check', result: 'test', birthday: 'cake', answer: 'hint' };
@@ -77,12 +94,22 @@ export async function notificationsPage(el: HTMLElement) {
   el.innerHTML = '<h1>Notifications</h1><p class="muted">Loading...</p>';
   const { isTeacher } = await import('../firebase/account');
   if (await isTeacher().catch(() => false)) {
-    const items = await teacherItems().catch(() => null);
-    el.innerHTML = `<div class="page-head"><h1>Notifications</h1><a class="btn btn-sm" href="/teacher#notices">${icon('megaphone', 18)} Send a notice</a></div>
+    const draw = (items: TeacherItem[] | null, note: string) => {
+      el.innerHTML = `<div class="page-head"><h1>Notifications</h1><a class="btn btn-sm" href="/teacher#notices">${icon('megaphone', 18)} Send a notice</a></div>
+      ${note ? `<p class="muted small">${note}</p>` : ''}
       ${items === null ? '<p class="mark-bad">Could not load. Check your internet connection.</p>'
         : items.length ? `<div class="due-list">${items.map((x) => `<a class="due-row note-row unread" href="${x.href}">${icon(x.icon, 24)}
             <span class="due-main"><b>${esc(x.title)}</b><br><span class="due-sub">${esc(x.body)}</span></span><span class="pill urgent">${x.count}</span></a>`).join('')}</div>`
         : '<div class="card"><p style="margin:0">Nothing needs your attention right now.</p></div>'}`;
+    };
+    // Show the last list at once, then the fresh one when it arrives.
+    const cached = cachedTeacherItems();
+    if (cached) draw(cached.items, 'Checking for updates...');
+    const fresh = await teacherItems().catch(() => null);
+    if (location.pathname !== '/notifications') return;
+    if (fresh) draw(fresh, '');
+    else if (cached) draw(cached.items, 'Could not update. Showing the last list you saw.');
+    else draw(null, '');
     window.dispatchEvent(new CustomEvent('notes-read'));
     return;
   }

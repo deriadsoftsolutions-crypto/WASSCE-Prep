@@ -158,12 +158,21 @@ async function updateBell(force: boolean | 'learners' = false) {
   bell.hidden = !usingFirebase || !l;
   if (bell.hidden) return;
   const teacher = await isTeacher().catch(() => false);
-  // The teacher's count downloads several big lists: let the page appear first.
+  const badge = bell.querySelector('.bell-badge') as HTMLElement;
+  const show = (n: number) => {
+    badge.hidden = n === 0;
+    badge.textContent = n > 9 ? '9+' : String(n);
+    bell.setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications');
+  };
+  // The teacher's count downloads several big lists: show the last count at once, let the page appear first.
+  if (teacher && !bellAt && location.pathname !== '/notifications') {
+    const c = (await import('./pages/notifications')).cachedTeacherItems();
+    if (c) show(c.items.reduce((s, x) => s + x.count, 0));
+  }
   if (teacher && performance.now() < 10_000 && force !== true) { setTimeout(() => void updateBell(), 10_000 - performance.now()); return; }
   const now = force === true || (force === 'learners' && !teacher);
   if (!now && Date.now() - bellAt < (teacher ? 120_000 : 15_000)) return;
   bellAt = Date.now();
-  const badge = bell.querySelector('.bell-badge') as HTMLElement;
   try {
     const nt = await import('./pages/notifications');
     let n: number;
@@ -171,9 +180,7 @@ async function updateBell(force: boolean | 'learners' = false) {
       if (location.pathname === '/notifications') n = 0;
       else n = (await nt.teacherItems().catch(() => [])).reduce((s, x) => s + x.count, 0);
     } else n = await nt.unreadCount();
-    badge.hidden = n === 0;
-    badge.textContent = n > 9 ? '9+' : String(n);
-    bell.setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications');
+    show(n);
   } catch { /* the bell is optional */ }
 }
 
