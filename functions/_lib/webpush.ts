@@ -71,7 +71,7 @@ export async function encryptPayload(sub: PushSubscriptionJSON, payload: Uint8Ar
   return concat(salt, rs, new Uint8Array([asPublic.length]), asPublic, cipher);
 }
 
-export interface PushResult { ok: boolean; gone: boolean; status: number }
+export interface PushResult { ok: boolean; gone: boolean; status: number; reason?: string }
 
 /** Send one alert. `gone` = the phone has turned alerts off (delete the subscription). */
 export async function sendPush(sub: PushSubscriptionJSON, message: unknown, keys: VapidKeys, subject: string): Promise<PushResult> {
@@ -87,5 +87,6 @@ export async function sendPush(sub: PushSubscriptionJSON, message: unknown, keys
     },
     body,
   });
-  return { ok: res.ok, gone: res.status === 404 || res.status === 410, status: res.status };
+  const reason = res.ok ? undefined : (await res.text().catch(() => '')).slice(0, 200);
+  return { ok: res.ok, gone: res.status === 404 || res.status === 410, status: res.status, reason };
 }

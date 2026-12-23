@@ -133,16 +133,26 @@ async function mountPushCard(box: HTMLElement) {
     box.innerHTML = `<div class="card push-card">
       <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="note-ico notice">${icon('bell', 20)}</span>
         <div style="flex:1;min-width:0"><b>Phone alerts</b><p style="margin:4px 0 8px">${text}</p>
-          ${support === 'ok' ? (on ? '<button class="btn btn-sm" type="button" data-push="off">Turn off on this phone</button>' : '<button class="btn btn-primary" type="button" data-push="on">Turn on phone alerts</button>') : ''}
+          ${support === 'ok' ? (on ? '<span class="row" style="gap:8px"><button class="btn btn-sm" type="button" data-push="test">Send a test alert</button><button class="btn btn-sm" type="button" data-push="off">Turn off on this phone</button></span>' : '<button class="btn btn-primary" type="button" data-push="on">Turn on phone alerts</button>') : ''}
           ${msg ? `<p class="small" style="margin:8px 0 0">${msg}</p>` : ''}</div></div></div>`;
   };
   await draw();
+  if (push.pushSupport() === 'ok' && (await push.pushIsOn())) void push.resyncPush();
   box.addEventListener('click', async (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-push]');
     if (!b) return;
     b.disabled = true;
     try {
-      if (b.dataset.push === 'on') { await push.enablePush(); await draw('<span class="mark-ok">Done. You will get alerts on this phone.</span>'); }
+      if (b.dataset.push === 'on') { await push.enablePush(); await draw('<span class="mark-ok">Done. You will get alerts on this phone. Tap Send a test alert to check.</span>'); }
+      else if (b.dataset.push === 'test') {
+        const r = await push.testPush();
+        const bad = r.results.filter((x) => !x.ok);
+        await draw(!r.phones
+          ? '<span class="mark-bad">The site has no phone saved for you. Turn alerts off, then on again.</span>'
+          : !bad.length
+            ? `<span class="mark-ok">Test alert sent. It should arrive in a few seconds${document.visibilityState === 'visible' ? ' (some phones only show it when you leave the site)' : ''}.</span>`
+            : `<span class="mark-bad">The alert service refused: ${bad.map((x) => esc(`${x.service} ${x.status}${x.reason ? `: ${x.reason}` : ''}`)).join('; ')}.${bad.some((x) => x.gone) ? ' Turn alerts off, then on again.' : ''}</span>`);
+      }
       else { await push.disablePush(); await draw('Alerts turned off for this phone.'); }
     } catch (ex) { await draw(`<span class="mark-bad">${esc((ex as Error).message)}</span>`); }
   });
