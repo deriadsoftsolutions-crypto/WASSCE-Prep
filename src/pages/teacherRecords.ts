@@ -26,15 +26,20 @@ export async function mountTeacherRecords(host: HTMLElement) {
     assignments: Awaited<ReturnType<typeof asg.listAssignments>>; paper: PaperRecord[];
     work: Awaited<ReturnType<typeof asg.allSubmissions>>; attempts: Awaited<ReturnType<typeof tst.allAttempts>>;
   };
+  /** Paper marks could not be read: usually the Firestore rules with paperRecords are not published yet. */
+  let paperBlocked = false;
   const load = async () => {
     const [classes, learners, tests, assignments, paper, work, attempts] = await Promise.all([
-      cls.listClasses(), asg.listLearners(), tst.listAssessments(), asg.listAssignments(), rec.listPaper(), asg.allSubmissions(), tst.allAttempts(),
+      cls.listClasses(), asg.listLearners(), tst.listAssessments(), asg.listAssignments(),
+      rec.listPaper().then((x) => { paperBlocked = false; return x; }).catch((e) => { console.warn('Paper records', e); paperBlocked = true; return [] as PaperRecord[]; }),
+      asg.allSubmissions(), tst.allAttempts(),
     ]);
     data = { classes: classes.filter((c) => !c.retired), learners, tests, assignments, paper, work, attempts };
   };
   try { await load(); } catch (e) {
     console.error(e);
-    host.innerHTML = '<h2>Assessment records</h2><p class="mark-bad">Could not load. Check your internet connection and open Records again.</p>';
+    const why = String((e as { code?: string; message?: string })?.code ?? (e as Error)?.message ?? '');
+    host.innerHTML = `<h2>Assessment records</h2><p class="mark-bad">Could not load. Check your internet connection and open Records again.</p>${why ? `<p class="muted small">Details: ${esc(why)}</p>` : ''}`;
     return;
   }
   if (!data!.classes.length) {
@@ -92,6 +97,7 @@ export async function mountTeacherRecords(host: HTMLElement) {
           ${[1, 2, 3].map((y) => `<optgroup label="STEM ${y}">${data.classes.filter((x) => x.year === y).map((x) => `<option value="${esc(x.id)}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}
         </select></label>
       </div>
+      ${paperBlocked ? '<div class="card" style="margin-bottom:12px"><p class="mark-bad" style="margin:0"><b>Paper marks are switched off.</b> Publish the latest Firestore rules (Firebase, Firestore Database, Rules, Publish), then open Records again. Tests and assignments below are complete.</p></div>' : ''}
       <div class="stats" style="margin-bottom:12px">
         <div class="stat">Learners<b>${g.rows.length}</b></div>
         <div class="stat">Assessments<b>${g.columns.length}</b></div>
@@ -120,7 +126,7 @@ export async function mountTeacherRecords(host: HTMLElement) {
       const rows = recordsCsvRows(c, g);
       downloadText(`records-${c.name.replace(/[^A-Za-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.csv`, rows.map((r) => r.map(csvCell).join(',')).join('\r\n'));
     });
-    host.querySelector('[data-addpaper]')!.addEventListener('click', () => drawPaper(null));
+    host.querySelector('[data-addpaper]')!.addEventListener('click', () => (paperBlocked ? toast('Publish the latest Firestore rules first, then open Records again.', 4000) : drawPaper(null)));
     host.querySelectorAll<HTMLElement>('[data-editpaper]').forEach((b) => b.addEventListener('click', () => drawPaper(data.paper.find((p) => p.id === b.dataset.editpaper) ?? null)));
   };
 
