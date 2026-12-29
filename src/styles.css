@@ -1146,3 +1146,30 @@ a.learner-link:hover { text-decoration-color: var(--primary); }
 .chat-form .btn { min-height: 48px; }
 .chat-controls summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 1023px) { .chat-list { height: calc(100dvh - 400px); } }
+
+/* ---------- Teacher: assessment records (markbook) ---------- */
+.linkish { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--primary); text-decoration: underline; cursor: pointer; text-align: inherit; }
+.rec-wrap { max-height: 70vh; overflow: auto; }
+.rec-table { font-size: 0.92rem; }
+.rec-table th { position: sticky; top: 0; z-index: 2; }
+.rec-table .rec-name { position: sticky; left: 0; z-index: 1; background: var(--surface); min-width: 150px; max-width: 220px; }
+.rec-table thead .rec-name { z-index: 3; background: var(--surface-2); }
+.rec-head { min-width: 110px; vertical-align: bottom; font-weight: 600; }
+.rec-head a, .rec-head .linkish { display: block; line-height: 1.25; }
+.rec-sub { display: block; font-weight: 400; font-size: 0.78rem; color: var(--muted); }
+.rec-cell { font-family: var(--font-num, inherit); }
+.rec-cell.high { background: var(--ok-soft); }
+.rec-cell.low { background: var(--bad-soft); }
+.rec-cell.missing { color: var(--muted); }
+.rec-cell.note { font-size: 0.8rem; color: var(--muted); }
+.rec-missing { color: var(--bad); font-weight: 700; }
+.rec-input { width: 6em; text-align: center; min-height: 40px; }
+@media (max-width: 600px) {
+  /* Records on a phone: one card per learner (see labelTables in main.ts). */
+  .rec-wrap:has(> table.cards) { max-height: none; }
+  table.data.cards.rec-table .rec-name { position: static; background: none; max-width: none; }
+  table.data.cards.rec-table td[data-label]::before { flex: 1 1 60%; font-weight: 600; }
+  table.data.cards.rec-table td.rec-cell { background: none; }
+  table.data.cards.rec-table td.rec-cell.high { color: var(--ok); font-weight: 700; }
+  table.data.cards.rec-table td.rec-cell.low { color: var(--bad); font-weight: 700; }
+}

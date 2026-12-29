@@ -224,6 +224,10 @@ service cloud.firestore {
 
     // The learners' catalog: one document listing everything published, so a learner's page costs one
     // read instead of one per item (free plan: 50,000 reads a day). The teacher's device rewrites it.
+    // Assessment records: marks for work done on paper (class tests, practicals, exams). Teachers only.
+    match /paperRecords/{id} {
+      allow read, write: if isTeacher();
+    }
     // Group work. The teacher's groups for a class: learners read them to find their group.
     match /groupSets/{id} {
       allow read: if signedIn();

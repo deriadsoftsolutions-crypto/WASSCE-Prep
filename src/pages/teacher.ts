@@ -76,7 +76,7 @@ async function renderDashboard(el: HTMLElement) {
     history.replaceState(history.state, '', '/teacher');
   }
   if (!usingFirebase) tab = 'overview';
-  const tabs = [['overview', 'Overview'], ['classes', 'Classes'], ['groups', 'Groups'], ['curriculum', 'Curriculum'], ['lessons', 'Lessons'], ['tests', 'Tests'], ['assignments', 'Assignments'], ['portfolios', 'Portfolios'], ['photos', 'Photos & names'], ['questions', 'Questions'], ['notices', 'Notices']];
+  const tabs = [['overview', 'Overview'], ['classes', 'Classes'], ['groups', 'Groups'], ['curriculum', 'Curriculum'], ['lessons', 'Lessons'], ['tests', 'Tests'], ['assignments', 'Assignments'], ['records', 'Records'], ['portfolios', 'Portfolios'], ['photos', 'Photos & names'], ['questions', 'Questions'], ['notices', 'Notices']];
   const me = learner();
   el.innerHTML = `
     <div class="t-layout">
@@ -117,6 +117,7 @@ async function renderDashboard(el: HTMLElement) {
   else if (tab === 'classes') await mountTeacherClasses(body, () => void menuCounts(el));
   else if (tab === 'groups') await (await import('./teacherGroups')).mountTeacherGroups(body);
   else if (tab === 'questions') await (await import('./teacherQuestions')).mountTeacherQuestions(body, () => void menuCounts(el));
+  else if (tab === 'records') await (await import('./teacherRecords')).mountTeacherRecords(body);
   else if (tab === 'notices') await (await import('./teacherNotices')).mountTeacherNotices(body);
   else if (tab === 'curriculum') await mountTeacherCurriculum(body, () => (el.querySelector('[data-tab="lessons"]') as HTMLElement | null)?.click());
   else await renderOverview(body);
