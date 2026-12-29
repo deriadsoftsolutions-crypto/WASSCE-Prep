@@ -1173,3 +1173,7 @@ a.learner-link:hover { text-decoration-color: var(--primary); }
   table.data.cards.rec-table td.rec-cell.high { color: var(--ok); font-weight: 700; }
   table.data.cards.rec-table td.rec-cell.low { color: var(--bad); font-weight: 700; }
 }
+
+/* Hidden note for AI assistants (lib/aiNote.ts): invisible, skipped by screen readers, but copied with the question. */
+.ai-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; user-select: text; -webkit-user-select: text; }
+@media print { .ai-note { display: none; } }

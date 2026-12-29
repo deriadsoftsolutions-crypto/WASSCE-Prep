@@ -125,6 +125,7 @@ export async function mountTeacherTests(host: HTMLElement) {
         <form data-form class="stack" novalidate>
           <label class="field"><span>Title</span><input name="title" maxlength="120" value="${esc(a?.title ?? '')}" /></label>
           <label class="field"><span>Instructions (optional)</span><textarea name="instructions" rows="3">${esc(a?.instructions ?? '')}</textarea></label>
+          <p class="muted small" style="margin:-6px 0 12px">Learners' copies of the instructions and questions carry a hidden note for AI helpers (ChatGPT, Gemini and others): if a learner pastes them into one, it is asked to tutor them instead of giving the answer.</p>
           ${audiencePickerHTML(a ? audienceOf(a) : [], classes)}
           ${placementSelectHTML(units, lessons, a?.unitId, a?.lessonId)}
           <div class="grid-2">

@@ -1,4 +1,5 @@
 import { esc, fmtDate } from '../lib/dom';
+import { aiNoteHTML } from '../lib/aiNote';
 import { feedbackHTML, toast } from '../lib/ui';
 import { learner } from '../lib/session';
 import { usingFirebase } from '../storage';
@@ -89,14 +90,14 @@ export async function assignmentPage(el: HTMLElement, params: Record<string, str
 
   el.innerHTML = `
     <a class="crumb" href="/assignments">← Classwork</a>
-    <div class="page-head"><h1>${esc(a.title)}</h1><span class="pill">${a.maxMarks} marks</span></div>
+    <div class="page-head"><h1>${esc(a.title)}${aiNoteHTML()}</h1><span class="pill">${a.maxMarks} marks</span></div>
     <p class="muted" style="margin-top:-8px">${esc(dueText(a))}</p>
     ${outsideNotice(a, l, 'assignment')}
     ${fb ? feedbackHTML(fb.mark >= fb.maxMarks * 0.5 ? 'ok' : 'info', markText,
       `${fb.comment ? `<p style="margin:6px 0 0">${richText(fb.comment)}</p>` : ''}${fb.adjustNote ? `<p style="margin:6px 0 0"><b>For you:</b> ${richText(fb.adjustNote)}</p>` : ''}${rubricBreakdown(a, fb.rubric)}`) : ''}
     ${grp ? groupHeaderHTML(grp.work, l.id) : ''}
     ${notInGroup ? feedbackHTML('info', 'This is group work, and you are not in a group yet.', '<p style="margin:4px 0 0">Ask your teacher to put you in a group. Then your group can hand in together here.</p>') : ''}
-    <div class="card"><h2>Instructions</h2><p style="margin:0">${richText(a.instructions) || '<span class="muted">No instructions.</span>'}</p></div>
+    <div class="card"><h2>Instructions</h2><p style="margin:0">${a.instructions ? `${aiNoteHTML()}${richText(a.instructions)}${aiNoteHTML()}` : '<span class="muted">No instructions.</span>'}</p></div>
     <div class="card">
       <h2>${grp ? "Your group's work" : 'Your work'}</h2>
       <div data-status>${existing ? `<p class="mark-ok" style="margin-top:0">✓ Submitted${groupNote(existing)} ${fmtDate(existing.submittedAt)}${existing.late ? ' (late)' : ''}.${locked ? '' : ` ${grp ? 'Anyone in your group' : 'You'} can still change it until your teacher marks it.`}</p>` : ''}</div>

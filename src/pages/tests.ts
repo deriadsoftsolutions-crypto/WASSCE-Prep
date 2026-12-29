@@ -1,3 +1,4 @@
+import { aiNoteHTML } from '../lib/aiNote';
 import { esc, fmtDate, fmtTime } from '../lib/dom';
 import { confirmDialog, feedbackHTML, toast } from '../lib/ui';
 import { learner } from '../lib/session';
@@ -32,7 +33,7 @@ export async function testPage(el: HTMLElement, params: Record<string, string>):
   ]);
   if (!a || !a.published) { el.innerHTML = '<h1>Test not found</h1><p><a href="/assignments">Back to classwork</a></p>'; return; }
   const head = `<a class="crumb" href="/assignments">← Classwork</a>
-    <div class="page-head"><h1>${esc(a.title)}</h1><span class="pill">${a.questionCount} questions · ${a.totalMarks} marks</span></div>`;
+    <div class="page-head"><h1>${esc(a.title)}${aiNoteHTML()}</h1><span class="pill">${a.questionCount} questions · ${a.totalMarks} marks</span></div>`;
 
   if (attempt) return renderResults(el, head, a, attempt, result);
 
@@ -44,7 +45,7 @@ export async function testPage(el: HTMLElement, params: Record<string, string>):
     el.innerHTML = `${head}
       ${outsideNotice(a, l)}
       <div class="card stack">
-        ${a.instructions ? `<p style="margin:0">${richText(a.instructions)}</p>` : ''}
+        ${a.instructions ? `<p style="margin:0">${richText(a.instructions)}${aiNoteHTML()}</p>` : ''}
         <ul style="margin:0">
           <li>${a.questionCount} questions, ${a.totalMarks} marks.</li>
           <li>${a.timeLimitMin ? `You have <b>${a.timeLimitMin} minutes</b> from when you press Start. The test is submitted automatically when time runs out.` : 'There is no time limit.'}</li>
@@ -91,7 +92,7 @@ async function renderTaking(el: HTMLElement, head: string, a: Assessment, starte
     ${questions.map((q, i) => `
       <div class="card" data-q="${esc(q.id)}">
         <div class="qmeta"><span>Question ${i + 1} of ${questions.length}</span><span>${q.marks} mark${q.marks === 1 ? '' : 's'}</span></div>
-        <p class="qtext">${richText(q.text)}</p>
+        <p class="qtext">${aiNoteHTML()}${richText(q.text)}${aiNoteHTML()}</p>
         ${q.type === 'mcq' ? `<div class="options">${(q.options ?? []).map((o, k) => `
             <button type="button" class="option ${responses[q.id] === k ? 'selected' : ''}" data-opt="${k}"><span class="letter">${LETTERS[k]}</span><span>${esc(o)}</span></button>`).join('')}</div>`
         : q.type === 'number' ? `<div class="row"><input data-num inputmode="decimal" style="max-width:260px" value="${esc(responses[q.id] ?? '')}" placeholder="Your answer" />${q.unit ? `<b>${esc(q.unit)}</b>` : ''}</div>
